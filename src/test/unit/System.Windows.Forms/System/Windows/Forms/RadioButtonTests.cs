@@ -92,6 +92,43 @@ public class RadioButtonTests : AbstractButtonBaseTests
     }
 
     [WinFormsFact]
+    public void RadioButton_Checked_SetFalse_SetsFirstTabStopWhenGroupIsEmpty()
+    {
+        using Panel parent = new();
+        using RadioButton first = new()
+        {
+            TabStop = true
+        };
+        using RadioButton second = new();
+        first.TabIndex = 1;
+        second.TabIndex = 0;
+        parent.Controls.Add(first);
+        parent.Controls.Add(second);
+
+        first.Checked = true;
+        first.Checked = false;
+
+        Assert.False(first.Checked);
+        Assert.False(second.Checked);
+        Assert.False(first.TabStop);
+        Assert.True(second.TabStop);
+
+        first.Checked = true;
+
+        Assert.True(first.Checked);
+        Assert.False(second.Checked);
+        Assert.True(first.TabStop);
+        Assert.False(second.TabStop);
+
+        second.Checked = true;
+
+        Assert.False(first.Checked);
+        Assert.True(second.Checked);
+        Assert.False(first.TabStop);
+        Assert.True(second.TabStop);
+    }
+
+    [WinFormsFact]
     public void RadioButton_ToggleSwitch_ClassicVisualStyles_UsesClassicFallback()
     {
         using RadioButton classic = new()

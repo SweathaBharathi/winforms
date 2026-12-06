@@ -510,8 +510,60 @@ public partial class RadioButton : ButtonBase
             WipeTabStops(tabbedInto);
         }
 
-        TabStop = _isChecked;
-        if (!_isChecked || ParentInternal is not { } parent)
+        if (!_isChecked)
+        {
+            if (ParentInternal is not { } uncheckedParent)
+            {
+                TabStop = false;
+                return;
+            }
+
+            ControlCollection uncheckedChildren = uncheckedParent.Controls;
+            RadioButton? firstRadioButton = null;
+            bool anotherRadioButtonIsChecked = false;
+            for (int i = 0; i < uncheckedChildren.Count; i++)
+            {
+                if (uncheckedChildren[i] is RadioButton radioButton
+                    && radioButton.AutoCheck)
+                {
+                    if (radioButton != this && radioButton.Checked)
+                    {
+                        anotherRadioButtonIsChecked = true;
+                    }
+
+                    if (firstRadioButton is null || radioButton.TabIndex < firstRadioButton.TabIndex)
+                    {
+                        firstRadioButton = radioButton;
+                    }
+                }
+            }
+
+            if (anotherRadioButtonIsChecked)
+            {
+                TabStop = false;
+                return;
+            }
+
+            for (int i = 0; i < uncheckedChildren.Count; i++)
+            {
+                if (uncheckedChildren[i] is RadioButton radioButton
+                    && radioButton.AutoCheck
+                    && radioButton != firstRadioButton)
+                {
+                    radioButton.TabStop = false;
+                }
+            }
+
+            if (firstRadioButton is not null)
+            {
+                firstRadioButton.TabStop = true;
+            }
+
+            return;
+        }
+
+        TabStop = true;
+        if (ParentInternal is not { } parent)
         {
             return;
         }
@@ -521,10 +573,13 @@ public partial class RadioButton : ButtonBase
         {
             if (children[i] is RadioButton radioButton
                 && radioButton != this
-                && radioButton.AutoCheck
-                && radioButton.Checked)
+                && radioButton.AutoCheck)
             {
-                radioButton.Checked = false;
+                radioButton.TabStop = false;
+                if (radioButton.Checked)
+                {
+                    radioButton.Checked = false;
+                }
             }
         }
     }
