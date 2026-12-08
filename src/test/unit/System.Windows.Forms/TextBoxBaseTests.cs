@@ -8,6 +8,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms.TestUtilities;
+using Microsoft.DotNet.RemoteExecutor;
 using Moq;
 using Point = System.Drawing.Point;
 using Size = System.Drawing.Size;
@@ -26,10 +27,124 @@ public partial class TextBoxBaseTests
             cornerSize: 13,
             indicatorThickness: 4);
 
-        Assert.Equal(new PointF(6.5f, 25), path.PathPoints[0]);
-        Assert.Equal(new PointF(133.5f, 25), path.PathPoints[1]);
-        Assert.Equal(new PointF(133.5f, 29), path.PathPoints[2]);
-        Assert.Equal(new PointF(6.5f, 29), path.PathPoints[3]);
+        Assert.Equal(new PointF(6.5f, 26), path.PathPoints[0]);
+        Assert.Equal(new PointF(133.5f, 26), path.PathPoints[1]);
+        Assert.Equal(new PointF(133.5f, 30), path.PathPoints[2]);
+        Assert.Equal(new PointF(6.5f, 30), path.PathPoints[3]);
+    }
+
+    public static IEnumerable<TheoryDataRow<Type, int, bool>> ModernBottomEdge_TestData()
+    {
+        foreach (Type controlType in new[] { typeof(TextBox), typeof(MaskedTextBox), typeof(NumericUpDown), typeof(DomainUpDown) })
+        {
+            foreach (int deviceDpi in new[] { 96, 120, 144 })
+            {
+                yield return new(controlType, deviceDpi, false);
+                yield return new(controlType, deviceDpi, true);
+            }
+        }
+    }
+
+    [WinFormsTheory]
+    [MemberData(nameof(ModernBottomEdge_TestData))]
+    public void TextBoxBase_ModernBottomEdge_PreservesRoundedCorners(Type controlType, int deviceDpi, bool focused)
+    {
+        using RemoteInvokeHandle handle = RemoteExecutor.Invoke((typeName, dpi, focus) =>
+        {
+            Assert.True(Application.SetHighDpiMode(HighDpiMode.PerMonitorV2));
+            AssertModernBottomEdge(Type.GetType(typeName, throwOnError: true), int.Parse(dpi), bool.Parse(focus));
+        }, controlType.AssemblyQualifiedName, deviceDpi.ToString(), focused.ToString());
+
+        Assert.Equal(RemoteExecutor.SuccessExitCode, handle.ExitCode);
+    }
+
+    private static void AssertModernBottomEdge(Type controlType, int deviceDpi, bool focused)
+    {
+        using SystemVisualSettingsTestScope settings = new(clientAreaAnimationEnabled: false);
+        using Panel parent = new()
+        {
+            BackColor = Color.Red,
+            Size = new Size(240, 100)
+        };
+        using Control control = (Control)Activator.CreateInstance(controlType);
+        control.AutoSize = false;
+        control.BackColor = Color.White;
+        control.Size = new Size(180, 50);
+        parent.Controls.Add(control);
+        parent.CreateControl();
+        control.CreateControl();
+        control.DeviceDpiInternal = deviceDpi;
+        control.VisualStylesMode = VisualStylesMode.Net11;
+
+        Assert.Equal(deviceDpi, control.DeviceDpi);
+        Rendering.Animation.AnimatedFocusIndicatorRenderer renderer = control is TextBoxBase textBox
+            ? textBox.TestAccessor.Dynamic.FocusIndicatorRenderer
+            : ((UpDownBase)control).TestAccessor.Dynamic.FocusIndicatorRenderer;
+        renderer.Synchronize(focused, invalidate: false);
+
+        using Bitmap actual = new(control.Width, control.Height);
+        control.DrawToBitmap(actual, new Rectangle(Point.Empty, control.Size));
+
+        int cornerSize = ScaleHelper.ScaleToDpi(ModernControlVisualStyles.FieldCornerRadius, deviceDpi);
+        int borderThickness = ScaleHelper.ScaleToDpi(ModernControlVisualStyles.BorderThickness, deviceDpi);
+        Rectangle borderBounds = new(0, 0, control.Width - 1, control.Height - 1);
+        Color sideColor = control is TextBoxBase
+            ? ModernControlColorMath.GetFieldStrokeDefault(control.BackColor, Application.IsDarkModeEnabled)
+            : ModernControlColorMath.GetFieldStrokeStrong(control.BackColor, Application.IsDarkModeEnabled);
+
+        // The reference contains only the rounded frame, with no lower-edge overlay.
+        using Bitmap frame = new(control.Width, control.Height);
+        using (Graphics graphics = Graphics.FromImage(frame))
+        {
+            graphics.Clear(parent.BackColor);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using GraphicsPath body = new();
+            body.AddRoundedRectangle(borderBounds, new Size(cornerSize, cornerSize));
+            graphics.FillPath(Brushes.White, body);
+            using Pen pen = new(sideColor, borderThickness);
+            graphics.DrawPath(pen, body);
+            ParentBackgroundRenderer.PaintRoundedBorderRegionMitigation(
+                control, graphics, borderBounds, new Size(cornerSize, cornerSize), borderThickness, parent.BackColor);
+        }
+
+        int cornerExtent = cornerSize / 2;
+        for (int y = borderBounds.Bottom - cornerExtent; y < actual.Height; y++)
+        {
+            for (int x = 0; x < cornerExtent; x++)
+            {
+                // Compare the outline and exterior, not the interior occupied by up-down buttons.
+                Color left = frame.GetPixel(x, y);
+                if (left.ToArgb() != control.BackColor.ToArgb())
+                {
+                    Assert.True(
+                        left.ToArgb() == actual.GetPixel(x, y).ToArgb(),
+                        $"Left corner at ({x}, {y}): expected {left}, actual {actual.GetPixel(x, y)}.");
+                }
+
+                int rightX = borderBounds.Right - x;
+                Color right = frame.GetPixel(rightX, y);
+                if (right.ToArgb() != control.BackColor.ToArgb())
+                {
+                    Assert.True(
+                        right.ToArgb() == actual.GetPixel(rightX, y).ToArgb(),
+                        $"Right corner at ({rightX}, {y}): expected {right}, actual {actual.GetPixel(rightX, y)}.");
+                }
+            }
+        }
+
+        if (control is TextBoxBase || focused)
+        {
+            Color edgeColor = focused
+                ? Application.SystemVisualSettings.AccentColor
+                : ModernControlColorMath.GetFieldStrokeStrong(control.BackColor, Application.IsDarkModeEnabled);
+            int thickness = control is TextBoxBase
+                ? Math.Max(1, (int)MathF.Round(2f * deviceDpi / 96f))
+                : ScaleHelper.ScaleToDpi(2, deviceDpi);
+            for (int y = borderBounds.Bottom - thickness + 1; y < borderBounds.Bottom; y++)
+            {
+                Assert.Equal(edgeColor.ToArgb(), actual.GetPixel(actual.Width / 2, y).ToArgb());
+            }
+        }
     }
 
     [WinFormsTheory]
@@ -8600,7 +8715,7 @@ public partial class TextBoxBaseTests
             set => base.FontHeight = value;
         }
 
-        public Padding GetVisualStylesPaddingCore(bool includeScrollbars) => base.GetVisualStylesPadding(includeScrollbars);
+        public Padding GetVisualStylesPaddingCore(bool includeScrollbars) => GetVisualStylesPadding(includeScrollbars);
 
         public Padding GetScrollBarPaddingCore() => base.GetScrollBarPadding();
 
@@ -8714,7 +8829,7 @@ public partial class TextBoxBaseTests
         public new CreateParams CreateParams => base.CreateParams;
 
         public Padding GetVisualStylesPaddingCore(bool includeScrollbars)
-            => base.GetVisualStylesPadding(includeScrollbars);
+            => GetVisualStylesPadding(includeScrollbars);
 
         public Padding GetScrollBarPaddingCore()
             => base.GetScrollBarPadding();
