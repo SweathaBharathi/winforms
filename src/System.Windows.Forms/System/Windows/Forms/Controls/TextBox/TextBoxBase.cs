@@ -2752,7 +2752,7 @@ public abstract partial class TextBoxBase : Control
     }
 
     /// <summary>
-    ///  Creates the lower edge band within the straight portion of the rounded field.
+    ///  Creates the lower edge band with tapered ends that follow the bottom corners.
     /// </summary>
     internal static GraphicsPath CreateVisualStylesBottomEdgePath(
         Rectangle bounds,
@@ -2760,13 +2760,23 @@ public abstract partial class TextBoxBase : Control
         int indicatorThickness)
     {
         float cornerRadius = Math.Min(cornerSize / 2f, bounds.Width / 2f);
+        float left = bounds.Left + cornerRadius;
+        float right = bounds.Right - cornerRadius;
+
+        // Fill the last pixel row: the rounded outline is centered on bounds.Bottom.
+        float bottom = bounds.Bottom + 0.5f;
+        float outerRadius = cornerRadius + 0.5f;
+        float diameter = 2 * outerRadius;
+        float arcTop = bottom - diameter;
+        float bandTop = bottom - indicatorThickness;
+        const float CornerSweep = 22.5f;
+        const float BottomAngle = 90f;
 
         GraphicsPath path = new();
-        path.AddRectangle(new RectangleF(
-            bounds.Left + cornerRadius,
-            bounds.Bottom - indicatorThickness,
-            bounds.Width - cornerRadius * 2,
-            indicatorThickness));
+        path.AddArc(left - outerRadius, arcTop, diameter, diameter, BottomAngle + CornerSweep, -CornerSweep);
+        path.AddArc(right - outerRadius, arcTop, diameter, diameter, BottomAngle, -CornerSweep);
+        path.AddLine(right, bandTop, left, bandTop);
+        path.CloseFigure();
         return path;
     }
 
@@ -2941,7 +2951,7 @@ public abstract partial class TextBoxBase : Control
         {
             if (FocusIndicatorRenderer.FocusAmount > 0f)
             {
-                // Blend the animated focus accent into the lower-edge shape so it stays clear of the rounded corners.
+                // Blend the animated focus accent into the same tapered lower edge.
                 Color focusColor = GetVisualStylesFocusColor(Application.SystemVisualSettings.HighContrastEnabled);
                 Color focusEdgeColor = FocusIndicatorRenderer.GetCurrentColor(stroke.BottomColor, focusColor);
                 using GraphicsPath focusEdgePath = CreateVisualStylesBottomEdgePath(

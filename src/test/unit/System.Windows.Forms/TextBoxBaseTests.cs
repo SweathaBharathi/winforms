@@ -20,17 +20,21 @@ public partial class TextBoxBaseTests
     private static readonly int s_preferredHeight = Control.DefaultFont.Height + SystemInformation.BorderSize.Height * 4 + 3;
 
     [Fact]
-    public void TextBoxBase_CreateVisualStylesBottomEdgePath_StopsAtRoundedFieldSideEdges()
+    public void TextBoxBase_CreateVisualStylesBottomEdgePath_FollowsLowerCornerCurves()
     {
         using GraphicsPath path = TextBoxBase.CreateVisualStylesBottomEdgePath(
             new Rectangle(0, 0, 140, 30),
             cornerSize: 13,
             indicatorThickness: 4);
 
-        Assert.Equal(new PointF(6.5f, 26), path.PathPoints[0]);
-        Assert.Equal(new PointF(133.5f, 26), path.PathPoints[1]);
-        Assert.Equal(new PointF(133.5f, 30), path.PathPoints[2]);
-        Assert.Equal(new PointF(6.5f, 30), path.PathPoints[3]);
+        Assert.True(path.IsVisible(70f, 30.25f));
+        Assert.False(path.IsVisible(70f, 30.75f));
+        Assert.True(path.IsVisible(5f, 29f));
+        Assert.True(path.IsVisible(135f, 29f));
+        Assert.False(path.IsVisible(5f, 27f));
+        Assert.False(path.IsVisible(135f, 27f));
+        Assert.False(path.IsVisible(2f, 29.5f));
+        Assert.False(path.IsVisible(138f, 29.5f));
     }
 
     public static IEnumerable<TheoryDataRow<Type, int, bool>> ModernBottomEdge_TestData()
@@ -107,32 +111,18 @@ public partial class TextBoxBaseTests
                 control, graphics, borderBounds, new Size(cornerSize, cornerSize), borderThickness, parent.BackColor);
         }
 
+        bool hasBottomEdge = control is TextBoxBase || focused;
         int cornerExtent = cornerSize / 2;
         for (int y = borderBounds.Bottom - cornerExtent; y < actual.Height; y++)
         {
             for (int x = 0; x < cornerExtent; x++)
             {
-                // Compare the outline and exterior, not the interior occupied by up-down buttons.
-                Color left = frame.GetPixel(x, y);
-                if (left.ToArgb() != control.BackColor.ToArgb())
-                {
-                    Assert.True(
-                        left.ToArgb() == actual.GetPixel(x, y).ToArgb(),
-                        $"Left corner at ({x}, {y}): expected {left}, actual {actual.GetPixel(x, y)}.");
-                }
-
-                int rightX = borderBounds.Right - x;
-                Color right = frame.GetPixel(rightX, y);
-                if (right.ToArgb() != control.BackColor.ToArgb())
-                {
-                    Assert.True(
-                        right.ToArgb() == actual.GetPixel(rightX, y).ToArgb(),
-                        $"Right corner at ({rightX}, {y}): expected {right}, actual {actual.GetPixel(rightX, y)}.");
-                }
+                AssertUnchangedCornerPixel(x, y);
+                AssertUnchangedCornerPixel(borderBounds.Right - x, y);
             }
         }
 
-        if (control is TextBoxBase || focused)
+        if (hasBottomEdge)
         {
             Color edgeColor = focused
                 ? Application.SystemVisualSettings.AccentColor
@@ -140,11 +130,39 @@ public partial class TextBoxBaseTests
             int thickness = control is TextBoxBase
                 ? Math.Max(1, (int)MathF.Round(2f * deviceDpi / 96f))
                 : ScaleHelper.ScaleToDpi(2, deviceDpi);
-            for (int y = borderBounds.Bottom - thickness + 1; y < borderBounds.Bottom; y++)
+            for (int y = borderBounds.Bottom - thickness + 1; y <= borderBounds.Bottom; y++)
             {
                 Assert.Equal(edgeColor.ToArgb(), actual.GetPixel(actual.Width / 2, y).ToArgb());
             }
+
+            int curveX = cornerExtent - 1;
+            AssertCurvePixel(curveX, edgeColor);
+            AssertCurvePixel(borderBounds.Right - curveX, edgeColor);
         }
+
+        void AssertUnchangedCornerPixel(int x, int y)
+        {
+            Color expected = frame.GetPixel(x, y);
+            bool aboveBottomEdge = y < borderBounds.Bottom - cornerExtent / 2;
+            if (expected.ToArgb() == parent.BackColor.ToArgb()
+                || ((!hasBottomEdge || aboveBottomEdge) && expected.ToArgb() != control.BackColor.ToArgb()))
+            {
+                Color rendered = actual.GetPixel(x, y);
+                Assert.True(expected.ToArgb() == rendered.ToArgb(), $"Corner at ({x}, {y}): expected {expected}, actual {rendered}.");
+            }
+        }
+
+        void AssertCurvePixel(int x, Color edgeColor)
+        {
+            Color original = frame.GetPixel(x, borderBounds.Bottom);
+            Color rendered = actual.GetPixel(x, borderBounds.Bottom);
+            Assert.True(
+                Distance(rendered, edgeColor) < Distance(original, edgeColor),
+                $"Bottom curve at x={x}: expected {rendered} to be closer to {edgeColor} than {original}.");
+        }
+
+        static int Distance(Color first, Color second)
+            => Math.Abs(first.R - second.R) + Math.Abs(first.G - second.G) + Math.Abs(first.B - second.B);
     }
 
     [WinFormsTheory]
