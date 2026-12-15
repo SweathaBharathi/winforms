@@ -763,10 +763,35 @@ public class HtmlDocumentTests
         Assert.False(document.Focused);
     }
 
+    [ActiveIssue("https://github.com/dotnet/winforms/issues/4906")]
+    [WinFormsFact(Skip = "Flaky tests, see: https://github.com/dotnet/winforms/issues/4906")]
+    public async Task HtmlDocument_Focused_GetFocused_ReturnsExpected()
+    {
+        using Control parent = new();
+        using WebBrowser control = new()
+        {
+            Parent = parent
+        };
+
+        const string Html = "<html></html>";
+        HtmlDocument document = await GetDocument(control, Html);
+        validate();
+        unsafe void validate()
+        {
+            using var iHTMLDocument4 = ComHelpers.GetComScope<IHTMLDocument4>(document.DomDocument);
+            iHTMLDocument4.Value->focus();
+            Assert.False(document.Focused);
+
+            // Have to do it again.
+            iHTMLDocument4.Value->focus();
+            Assert.True(document.Focused);
+        }
+    }
+
     [StaTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public void HtmlDocument_Focused_GetFocused_ReturnsExpected(bool focused)
+    public void HtmlDocument_Focused_GetNativeValue_ReturnsExpected(bool focused)
     {
         using FocusDocument nativeDocument = new() { Focused = focused };
         using HtmlShimManager manager = new();
@@ -1829,8 +1854,28 @@ public class HtmlDocumentTests
         Assert.Throws<COMException>(() => document.ExecCommand(command, showUI, value));
     }
 
+    [ActiveIssue("https://github.com/dotnet/winforms/issues/4906")]
+    [WinFormsFact(Skip = "Flaky tests, see: https://github.com/dotnet/winforms/issues/4906")]
+    public async Task HtmlDocument_Focus_Invoke_Success()
+    {
+        using Control parent = new();
+        using WebBrowser control = new()
+        {
+            Parent = parent
+        };
+
+        const string Html = "<html></html>";
+        HtmlDocument document = await GetDocument(control, Html);
+        document.Focus();
+        Assert.True(document.Focused);
+
+        // Call again.
+        document.Focus();
+        Assert.True(document.Focused);
+    }
+
     [StaFact]
-    public void HtmlDocument_Focus_Invoke_Success()
+    public void HtmlDocument_Focus_Invoke_CallsNativeFocusTwice()
     {
         using FocusDocument nativeDocument = new();
         using HtmlShimManager manager = new();
