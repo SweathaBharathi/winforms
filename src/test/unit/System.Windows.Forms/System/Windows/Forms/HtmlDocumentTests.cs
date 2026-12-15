@@ -4,6 +4,7 @@
 #nullable disable
 
 using System.Drawing;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Windows.Win32.System.Com;
@@ -762,29 +763,33 @@ public class HtmlDocumentTests
         Assert.False(document.Focused);
     }
 
-    [ActiveIssue("https://github.com/dotnet/winforms/issues/4906")]
-    [WinFormsFact(Skip = "Flaky tests, see: https://github.com/dotnet/winforms/issues/4906")]
-    public async Task HtmlDocument_Focused_GetFocused_ReturnsExpected()
+    [StaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HtmlDocument_Focused_GetFocused_ReturnsExpected(bool focused)
     {
-        using Control parent = new();
-        using WebBrowser control = new()
-        {
-            Parent = parent
-        };
+        using FocusDocument nativeDocument = new() { Focused = focused };
+        using HtmlShimManager manager = new();
+        HtmlDocument document = nativeDocument.CreateDocument(manager);
+        using var documentLifetime = document.NativeHtmlDocument2;
 
-        const string Html = "<html></html>";
-        HtmlDocument document = await GetDocument(control, Html);
-        validate();
-        unsafe void validate()
-        {
-            using var iHTMLDocument4 = ComHelpers.GetComScope<IHTMLDocument4>(document.DomDocument);
-            iHTMLDocument4.Value->focus();
-            Assert.False(document.Focused);
+        Assert.Equal(focused, document.Focused);
 
-            // Have to do it again.
-            iHTMLDocument4.Value->focus();
-            Assert.True(document.Focused);
-        }
+        nativeDocument.Focused = !focused;
+        Assert.Equal(!focused, document.Focused);
+    }
+
+    [StaFact]
+    public void HtmlDocument_Focused_GetFailure_ThrowsCOMException()
+    {
+        using FocusDocument nativeDocument = new() { HasFocusResult = HRESULT.E_FAIL };
+        using HtmlShimManager manager = new();
+        HtmlDocument document = nativeDocument.CreateDocument(manager);
+        using var documentLifetime = document.NativeHtmlDocument2;
+
+        COMException exception = Assert.Throws<COMException>(() => document.Focused);
+
+        Assert.Equal((int)HRESULT.E_FAIL, exception.ErrorCode);
     }
 
     [WinFormsFact]
@@ -1824,24 +1829,39 @@ public class HtmlDocumentTests
         Assert.Throws<COMException>(() => document.ExecCommand(command, showUI, value));
     }
 
-    [ActiveIssue("https://github.com/dotnet/winforms/issues/4906")]
-    [WinFormsFact(Skip = "Flaky tests, see: https://github.com/dotnet/winforms/issues/4906")]
-    public async Task HtmlDocument_Focus_Invoke_Success()
+    [StaFact]
+    public void HtmlDocument_Focus_Invoke_Success()
     {
-        using Control parent = new();
-        using WebBrowser control = new()
-        {
-            Parent = parent
-        };
+        using FocusDocument nativeDocument = new();
+        using HtmlShimManager manager = new();
+        HtmlDocument document = nativeDocument.CreateDocument(manager);
+        using var documentLifetime = document.NativeHtmlDocument2;
 
-        const string Html = "<html></html>";
-        HtmlDocument document = await GetDocument(control, Html);
         document.Focus();
-        Assert.True(document.Focused);
+        Assert.Equal(2, nativeDocument.FocusCallCount);
 
-        // Call again.
         document.Focus();
-        Assert.True(document.Focused);
+        Assert.Equal(4, nativeDocument.FocusCallCount);
+    }
+
+    [StaTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void HtmlDocument_Focus_NativeFailure_ThrowsCOMException(int failingCall)
+    {
+        using FocusDocument nativeDocument = new() { FailOnFocusCall = failingCall };
+        using HtmlShimManager manager = new();
+        HtmlDocument document = nativeDocument.CreateDocument(manager);
+        using var documentLifetime = document.NativeHtmlDocument2;
+
+        COMException exception = Assert.Throws<COMException>(document.Focus);
+
+        Assert.Equal((int)HRESULT.E_FAIL, exception.ErrorCode);
+        Assert.Equal(failingCall, nativeDocument.FocusCallCount);
+
+        nativeDocument.FailOnFocusCall = 0;
+        document.Focus();
+        Assert.Equal(failingCall + 2, nativeDocument.FocusCallCount);
     }
 
     [WinFormsFact]
@@ -2719,6 +2739,130 @@ public class HtmlDocumentTests
         {
             unknown->AddRef();
             return unknown->Release();
+        }
+    }
+
+    /// <summary>
+    ///  Exposes only the COM operations used by the document constructor and focus APIs.
+    /// </summary>
+    private sealed unsafe class FocusDocument : IDisposable
+    {
+        private static readonly IHTMLDocument2.Vtbl* s_document2Vtable = CreateDocument2Vtable();
+        private static readonly IHTMLDocument4.Vtbl* s_document4Vtable = CreateDocument4Vtable();
+
+        private readonly IHTMLDocument2* _document2;
+        private readonly IHTMLDocument4* _document4;
+
+        public bool Focused { get; set; }
+        public HRESULT HasFocusResult { get; set; } = HRESULT.S_OK;
+        public int FocusCallCount { get; private set; }
+        public int FailOnFocusCall { get; set; }
+
+        public FocusDocument()
+        {
+            _document2 = (IHTMLDocument2*)Lifetime<IUnknown.Vtbl, FocusDocument>.Allocate(
+                this, (IUnknown.Vtbl*)s_document2Vtable);
+            _document4 = (IHTMLDocument4*)Lifetime<IUnknown.Vtbl, FocusDocument>.Allocate(
+                this, (IUnknown.Vtbl*)s_document4Vtable);
+        }
+
+        public HtmlDocument CreateDocument(HtmlShimManager manager)
+            => new(manager, (IHTMLDocument*)_document2);
+
+        public void Dispose()
+        {
+            _document4->Release();
+            _document2->Release();
+        }
+
+        private static IHTMLDocument2.Vtbl* CreateDocument2Vtable()
+        {
+            var vtable = (IHTMLDocument2.Vtbl*)RuntimeHelpers.AllocateTypeAssociatedMemory(
+                typeof(FocusDocument), sizeof(IHTMLDocument2.Vtbl));
+            InitializeIUnknown((IUnknown.Vtbl*)vtable);
+
+            return vtable;
+        }
+
+        private static IHTMLDocument4.Vtbl* CreateDocument4Vtable()
+        {
+            var vtable = (IHTMLDocument4.Vtbl*)RuntimeHelpers.AllocateTypeAssociatedMemory(
+                typeof(FocusDocument), sizeof(IHTMLDocument4.Vtbl));
+            InitializeIUnknown((IUnknown.Vtbl*)vtable);
+            vtable->focus_8 = &Focus;
+            vtable->hasFocus_9 = &HasFocus;
+
+            return vtable;
+        }
+
+        private static void InitializeIUnknown(IUnknown.Vtbl* vtable)
+        {
+            vtable->QueryInterface_1 = &QueryInterface;
+            vtable->AddRef_2 = &AddRef;
+            vtable->Release_3 = &Release;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+        private static HRESULT QueryInterface(IUnknown* @this, Guid* iid, void** result)
+        {
+            if (iid is null || result is null)
+            {
+                return HRESULT.E_POINTER;
+            }
+
+            FocusDocument document = Lifetime<IUnknown.Vtbl, FocusDocument>.GetObject(@this)!;
+            if (*iid == IID.GetRef<IUnknown>()
+                || *iid == IID.GetRef<IDispatch>()
+                || *iid == IID.GetRef<IHTMLDocument>()
+                || *iid == IID.GetRef<IHTMLDocument2>())
+            {
+                *result = document._document2;
+            }
+            else if (*iid == IID.GetRef<IHTMLDocument4>())
+            {
+                *result = document._document4;
+            }
+            else
+            {
+                *result = null;
+
+                return HRESULT.E_NOINTERFACE;
+            }
+
+            ((IUnknown*)*result)->AddRef();
+
+            return HRESULT.S_OK;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+        private static uint AddRef(IUnknown* @this)
+            => Lifetime<IUnknown.Vtbl, FocusDocument>.AddRef(@this);
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+        private static uint Release(IUnknown* @this)
+            => Lifetime<IUnknown.Vtbl, FocusDocument>.Release(@this);
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+        private static HRESULT Focus(IHTMLDocument4* @this)
+        {
+            FocusDocument document = Lifetime<IUnknown.Vtbl, FocusDocument>.GetObject(@this)!;
+            document.FocusCallCount++;
+
+            return document.FocusCallCount == document.FailOnFocusCall ? HRESULT.E_FAIL : HRESULT.S_OK;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+        private static HRESULT HasFocus(IHTMLDocument4* @this, VARIANT_BOOL* focused)
+        {
+            if (focused is null)
+            {
+                return HRESULT.E_POINTER;
+            }
+
+            FocusDocument document = Lifetime<IUnknown.Vtbl, FocusDocument>.GetObject(@this)!;
+            *focused = document.Focused;
+
+            return document.HasFocusResult;
         }
     }
 
