@@ -1140,6 +1140,9 @@ public class BitmapTests : FileCleanupTestBase
         string output = $"{GetTestFilePath()}.png";
         using Stream wmfStream = File.OpenRead(Helpers.GetTestBitmapPath("gdiwmfboundariesbug.wmf"));
         using Image bitmapFromWmf = Image.FromStream(wmfStream);
+
+        // The non-placeable WMF's size depends on the device used to load it.
+        Size expectedSize = bitmapFromWmf.Size;
         bitmapFromWmf.Save(output, ImageFormat.Png);
 
         using Stream expectedPngStream = File.OpenRead(Helpers.GetTestBitmapPath("gdiwmfboundariesbug-output.png"));
@@ -1150,9 +1153,10 @@ public class BitmapTests : FileCleanupTestBase
 
         Assert.Equal(expectedPngBitmap.HorizontalResolution, outputPngBitmap.HorizontalResolution);
         Assert.Equal(expectedPngBitmap.VerticalResolution, outputPngBitmap.VerticalResolution);
-        Assert.Equal(expectedPngBitmap.Size, outputPngBitmap.Size);
-        Assert.Equal(expectedPngBitmap.PhysicalDimension, outputPngBitmap.PhysicalDimension);
+        Assert.Equal(expectedSize, outputPngBitmap.Size);
+        Assert.Equal((SizeF)expectedSize, outputPngBitmap.PhysicalDimension);
         Assert.Equal(expectedPngBitmap.PixelFormat, outputPngBitmap.PixelFormat);
+        Helpers.VerifyBitmapNotBlank(Assert.IsType<Bitmap>(outputPngBitmap));
     }
 
     [Fact]
