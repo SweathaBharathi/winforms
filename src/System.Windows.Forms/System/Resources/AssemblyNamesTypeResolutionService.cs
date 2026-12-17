@@ -12,12 +12,30 @@ internal class AssemblyNamesTypeResolutionService : ITypeResolutionService
     private AssemblyName[]? _names;
     private ConcurrentDictionary<AssemblyName, Assembly>? _cachedAssemblies;
     private ConcurrentDictionary<string, Type>? _cachedTypes;
+    private ConcurrentDictionary<string, Type>? _cachedTypesIgnoreCase;
 
-    private static readonly string s_dotNetPath = Path.Join(
-        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-        @"dotnet\shared\");
+#pragma warning disable IL3000 // Single-file deployments have no shared-framework path.
+    private static readonly string? s_dotNetPath = GetSharedFrameworkPath(typeof(object).Assembly.Location);
+#pragma warning restore IL3000
 
     internal AssemblyNamesTypeResolutionService(AssemblyName[]? names) => _names = names;
+
+    internal static string? GetSharedFrameworkPath(string runtimeAssemblyLocation)
+    {
+        string? runtimeDirectory = Path.GetDirectoryName(runtimeAssemblyLocation);
+        string? frameworkDirectory = Path.GetDirectoryName(runtimeDirectory);
+        string? sharedDirectory = Path.GetDirectoryName(frameworkDirectory);
+
+        // Do not mistake a self-contained application's directory for a shared framework.
+        if (sharedDirectory is null
+            || !string.Equals(Path.GetFileName(frameworkDirectory), "Microsoft.NETCore.App", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(Path.GetFileName(sharedDirectory), "shared", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return sharedDirectory + Path.DirectorySeparatorChar;
+    }
 
     public Assembly? GetAssembly(AssemblyName name) => GetAssembly(name, true);
 
@@ -77,8 +95,10 @@ internal class AssemblyNamesTypeResolutionService : ITypeResolutionService
     public Type? GetType(string name, bool throwOnError, bool ignoreCase)
     {
         // Check type cache first
-        _cachedTypes ??= new(StringComparer.Ordinal);
-        if (_cachedTypes.TryGetValue(name, out Type? result) && result is not null)
+        ConcurrentDictionary<string, Type> cachedTypes = ignoreCase
+            ? (_cachedTypesIgnoreCase ??= new(StringComparer.Ordinal))
+            : (_cachedTypes ??= new(StringComparer.Ordinal));
+        if (cachedTypes.TryGetValue(name, out Type? result) && result is not null)
         {
             return result;
         }
@@ -161,9 +181,9 @@ internal class AssemblyNamesTypeResolutionService : ITypeResolutionService
         {
             // Only cache types from the shared framework because they don't need to update.
             // For simplicity, don't cache custom types
-            if (location.StartsWith(s_dotNetPath, StringComparison.OrdinalIgnoreCase))
+            if (s_dotNetPath is not null && location.StartsWith(s_dotNetPath, StringComparison.OrdinalIgnoreCase))
             {
-                _cachedTypes[name] = result;
+                cachedTypes[name] = result;
             }
 #pragma warning restore IL3000
         }
