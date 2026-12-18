@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.ComponentModel.Design.Serialization;
 using System.Drawing;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows.Forms.Design;
 using System.Windows.Forms.Layout;
@@ -477,6 +478,8 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
     /// </summary>
     internal bool IsTopLevel => ParentInternal as ToolStripDropDown is null;
 
+    private bool UseLegacyTextAlignment => !IsTextAlignSet && TextAlign == ContentAlignment.MiddleCenter;
+
     [Browsable(false)]
     public bool IsMdiWindowListEntry => MdiForm is not null;
 
@@ -554,29 +557,51 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
 
     private sealed class ToolStripMenuItemTypeDescriptionProvider(TypeDescriptionProvider parentProvider) : TypeDescriptionProvider(parentProvider)
     {
+        private readonly TypeDescriptionProvider _parentProvider = parentProvider;
+
+        public override void RegisterType<
+            [DynamicallyAccessedMembers(
+                DynamicallyAccessedMemberTypes.PublicConstructors
+                | DynamicallyAccessedMemberTypes.PublicMethods
+                | DynamicallyAccessedMemberTypes.PublicFields
+                | DynamicallyAccessedMemberTypes.PublicProperties
+                | DynamicallyAccessedMemberTypes.PublicEvents
+                | DynamicallyAccessedMemberTypes.Interfaces)] T>()
+            => _parentProvider.RegisterType<T>();
+
         public override ICustomTypeDescriptor GetTypeDescriptor(Type objectType, object? instance)
             => new ToolStripMenuItemTypeDescriptor(base.GetTypeDescriptor(objectType, instance));
+
+        public override ICustomTypeDescriptor GetTypeDescriptorFromRegisteredType(Type objectType, object? instance)
+            => new ToolStripMenuItemTypeDescriptor(base.GetTypeDescriptorFromRegisteredType(objectType, instance));
     }
 
     private sealed class ToolStripMenuItemTypeDescriptor(ICustomTypeDescriptor? parent) : CustomTypeDescriptor(parent)
     {
+        private static readonly ConditionalWeakTable<PropertyDescriptor, ToolStripMenuItemTextAlignPropertyDescriptor> s_textAlignDescriptors = [];
+
         [RequiresUnreferencedCode("TypeDescriptor uses reflection to retrieve component properties.")]
         public override PropertyDescriptorCollection GetProperties()
             => GetProperties(attributes: null);
 
         [RequiresUnreferencedCode("TypeDescriptor uses reflection to retrieve component properties.")]
         public override PropertyDescriptorCollection GetProperties(Attribute[]? attributes)
+            => WrapProperties(base.GetProperties(attributes));
+
+        public override PropertyDescriptorCollection GetPropertiesFromRegisteredType()
+            => WrapProperties(base.GetPropertiesFromRegisteredType());
+
+        private static PropertyDescriptorCollection WrapProperties(PropertyDescriptorCollection properties)
         {
-            PropertyDescriptorCollection properties = base.GetProperties(attributes);
             PropertyDescriptor[] descriptors = new PropertyDescriptor[properties.Count];
             bool replacedTextAlign = false;
 
             for (int i = 0; i < properties.Count; i++)
             {
                 PropertyDescriptor property = properties[i]!;
-                if (property.Name == nameof(TextAlign))
+                if (property.Name == nameof(TextAlign) && property.ComponentType == typeof(ToolStripItem))
                 {
-                    property = new ToolStripMenuItemTextAlignPropertyDescriptor(property);
+                    property = s_textAlignDescriptors.GetValue(property, static inner => new ToolStripMenuItemTextAlignPropertyDescriptor(inner));
                     replacedTextAlign = true;
                 }
 
@@ -1084,7 +1109,7 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
                 string? shortcutText = showShortCut ? GetShortcutText() : null;
                 bool hasVisibleShortcut = !string.IsNullOrEmpty(shortcutText);
                 ContentAlignment textAlign = TextAlign;
-                bool useLegacyAlignment = !IsTextAlignSet && textAlign == ContentAlignment.MiddleCenter;
+                bool useLegacyAlignment = UseLegacyTextAlignment;
                 if (useLegacyAlignment)
                 {
                     textAlign = rightToLeft ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
