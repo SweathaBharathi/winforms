@@ -1897,6 +1897,16 @@ public abstract partial class ToolStripItem :
 
     internal bool IsTextAlignSet => _state[s_stateTextAlignSet];
 
+    internal void ResetTextAlignValue()
+    {
+        if (_textAlign != ContentAlignment.MiddleCenter || IsTextAlignSet)
+        {
+            _textAlign = ContentAlignment.MiddleCenter;
+            _state[s_stateTextAlignSet] = false;
+            InvalidateItemLayout(PropertyNames.TextAlign);
+        }
+    }
+
     [SRCategory(nameof(SR.CatPropertyChanged))]
     [SRDescription(nameof(SR.ToolStripItemOnTextChangedDescr))]
     public event EventHandler? TextChanged

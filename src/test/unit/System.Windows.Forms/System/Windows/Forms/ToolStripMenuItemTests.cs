@@ -543,6 +543,48 @@ public class ToolStripMenuItemTests
     }
 
     [WinFormsTheory]
+    [InlineData(RightToLeft.No, false)]
+    [InlineData(RightToLeft.Yes, false)]
+    [InlineData(RightToLeft.No, true)]
+    [InlineData(RightToLeft.Yes, true)]
+    public void ToolStripMenuItem_TextAlign_DesignerSerialization_PreservesExplicitDefaultAndResets(RightToLeft rightToLeft, bool isDerived)
+    {
+        using ToolStripMenuItem parent = new() { RightToLeft = rightToLeft };
+        using ToolStripMenuItem item = isDerived ? new SubToolStripMenuItem() : new ToolStripMenuItem();
+        item.Text = "File";
+        item.RightToLeft = rightToLeft;
+        parent.DropDownItems.Add(item);
+        ToolStripDropDown menu = parent.DropDown;
+        PropertyDescriptor textAlign = TypeDescriptor.GetProperties(item)[nameof(ToolStripItem.TextAlign)]!;
+        int layoutCallCount = 0;
+        menu.Layout += (sender, e) => layoutCallCount++;
+
+        textAlign.ShouldSerializeValue(item).Should().BeFalse();
+
+        textAlign.SetValue(item, ContentAlignment.MiddleCenter);
+        textAlign.ShouldSerializeValue(item).Should().BeTrue();
+        layoutCallCount.Should().BeGreaterThan(0);
+
+        layoutCallCount = 0;
+        textAlign.ResetValue(item);
+        textAlign.ShouldSerializeValue(item).Should().BeFalse();
+        layoutCallCount.Should().BeGreaterThan(0);
+        TextFormatFlags expectedAlignment = rightToLeft == RightToLeft.Yes
+            ? TextFormatFlags.Right | TextFormatFlags.VerticalCenter
+            : TextFormatFlags.VerticalCenter;
+        const TextFormatFlags alignmentMask = TextFormatFlags.HorizontalCenter | TextFormatFlags.Right
+            | TextFormatFlags.VerticalCenter;
+        (PaintMenuItem(item)[0].TextFormat & alignmentMask).Should().Be(expectedAlignment);
+
+        item.TextAlign = ContentAlignment.MiddleRight;
+        textAlign.ShouldSerializeValue(item).Should().BeTrue();
+
+        textAlign.ResetValue(item);
+        textAlign.ShouldSerializeValue(item).Should().BeFalse();
+        item.TextAlign.Should().Be(ContentAlignment.MiddleCenter);
+    }
+
+    [WinFormsTheory]
     [InlineData(false, RightToLeft.No)]
     [InlineData(false, RightToLeft.Yes)]
     [InlineData(true, RightToLeft.No)]
