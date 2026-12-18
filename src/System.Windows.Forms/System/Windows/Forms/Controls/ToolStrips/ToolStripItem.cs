@@ -139,6 +139,7 @@ public abstract partial class ToolStripItem :
     private static readonly int s_stateSupportsDisabledHotTracking = BitVector32.CreateMask(s_stateMouseDownAndUpMustBeInSameItem);
     private static readonly int s_stateUseAmbientMargin = BitVector32.CreateMask(s_stateSupportsDisabledHotTracking);
     private static readonly int s_stateDisposing = BitVector32.CreateMask(s_stateUseAmbientMargin);
+    private static readonly int s_stateTextAlignSet = BitVector32.CreateMask(s_stateDisposing);
 
     private long _lastClickTime;
     private int _deviceDpi = ScaleHelper.InitialSystemDpi;
@@ -1884,13 +1885,17 @@ public abstract partial class ToolStripItem :
         {
             SourceGenerated.EnumValidator.Validate(value);
 
-            if (_textAlign != value)
+            bool alignmentChanged = _textAlign != value || (this is ToolStripMenuItem && !IsTextAlignSet);
+            _state[s_stateTextAlignSet] = true;
+            if (alignmentChanged)
             {
                 _textAlign = value;
                 InvalidateItemLayout(PropertyNames.TextAlign);
             }
         }
     }
+
+    internal bool IsTextAlignSet => _state[s_stateTextAlignSet];
 
     [SRCategory(nameof(SR.CatPropertyChanged))]
     [SRDescription(nameof(SR.ToolStripItemOnTextChangedDescr))]

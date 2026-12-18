@@ -405,6 +405,188 @@ public class ToolStripMenuItemTests
         eventInvoked.Should().BeTrue();
     }
 
+    public static IEnumerable<TheoryDataRow<ContentAlignment, TextFormatFlags, RightToLeft, int>> TextAlign_Paint_TestData()
+    {
+        (ContentAlignment Alignment, TextFormatFlags Flags)[] alignments =
+        [
+            (ContentAlignment.TopLeft, TextFormatFlags.Top | TextFormatFlags.Left),
+            (ContentAlignment.TopCenter, TextFormatFlags.Top | TextFormatFlags.HorizontalCenter),
+            (ContentAlignment.TopRight, TextFormatFlags.Top | TextFormatFlags.Right),
+            (ContentAlignment.MiddleLeft, TextFormatFlags.VerticalCenter | TextFormatFlags.Left),
+            (ContentAlignment.MiddleCenter, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter),
+            (ContentAlignment.MiddleRight, TextFormatFlags.VerticalCenter | TextFormatFlags.Right),
+            (ContentAlignment.BottomLeft, TextFormatFlags.Bottom | TextFormatFlags.Left),
+            (ContentAlignment.BottomCenter, TextFormatFlags.Bottom | TextFormatFlags.HorizontalCenter),
+            (ContentAlignment.BottomRight, TextFormatFlags.Bottom | TextFormatFlags.Right)
+        ];
+
+        foreach (var (alignment, flags) in alignments)
+        {
+            foreach (RightToLeft rightToLeft in new[] { RightToLeft.No, RightToLeft.Yes })
+            {
+                // Leaf, visible shortcut, submenu (shortcut suppressed), and hidden shortcut.
+                for (int scenario = 0; scenario < 4; scenario++)
+                {
+                    yield return new(alignment, flags, rightToLeft, scenario);
+                }
+            }
+        }
+    }
+
+    [WinFormsTheory]
+    [MemberData(nameof(TextAlign_Paint_TestData))]
+    public void ToolStripMenuItem_TextAlign_Paint_UsesAlignmentAndSeparateColumns(
+        ContentAlignment alignment, TextFormatFlags expectedFlags, RightToLeft rightToLeft, int scenario)
+    {
+        using ToolStripMenuItem parent = new() { RightToLeft = rightToLeft };
+        using ToolStripMenuItem item = new("File")
+        {
+            RightToLeft = rightToLeft,
+            TextAlign = alignment,
+            ShortcutKeys = scenario == 0 ? Keys.None : Keys.Control | Keys.F,
+            ShowShortcutKeys = scenario != 3
+        };
+        parent.DropDownItems.Add(item);
+        if (scenario == 2)
+        {
+            item.DropDownItems.Add("Child");
+        }
+
+        var menu = Assert.IsType<ToolStripDropDownMenu>(parent.DropDown);
+        List<ToolStripItemTextRenderEventArgs> draws = PaintMenuItem(item);
+        ToolStripItemTextRenderEventArgs label = draws[0];
+        label.Text.Should().Be(item.Text);
+        const TextFormatFlags alignmentMask = TextFormatFlags.HorizontalCenter | TextFormatFlags.Right
+            | TextFormatFlags.VerticalCenter | TextFormatFlags.Bottom;
+        (label.TextFormat & alignmentMask).Should().Be(expectedFlags);
+        label.TextFormat.HasFlag(TextFormatFlags.RightToLeft).Should().Be(rightToLeft == RightToLeft.Yes);
+        label.TextRectangle.Top.Should().Be(menu.TextRectangle.Top);
+        label.TextRectangle.Bottom.Should().Be(menu.TextRectangle.Bottom);
+
+        if (scenario == 1)
+        {
+            draws.Should().HaveCount(2);
+            ToolStripItemTextRenderEventArgs shortcut = draws[1];
+            shortcut.Text.Should().Be(item.GetShortcutText());
+            shortcut.TextRectangle.Width.Should().Be(item.GetShortcutTextSize().Width);
+            shortcut.TextRectangle.IntersectsWith(label.TextRectangle).Should().BeFalse();
+            TextFormatFlags shortcutAlignment = TextFormatFlags.VerticalCenter
+                | (rightToLeft == RightToLeft.Yes ? TextFormatFlags.Left : TextFormatFlags.Right);
+            (shortcut.TextFormat & alignmentMask).Should().Be(shortcutAlignment);
+            if (rightToLeft == RightToLeft.Yes)
+            {
+                shortcut.TextRectangle.Left.Should().Be(menu.TextRectangle.Left);
+                (label.TextRectangle.Left - shortcut.TextRectangle.Right).Should().BeGreaterThan(0);
+                label.TextRectangle.Right.Should().Be(menu.TextRectangle.Right);
+            }
+            else
+            {
+                shortcut.TextRectangle.Right.Should().Be(menu.TextRectangle.Right);
+                (shortcut.TextRectangle.Left - label.TextRectangle.Right).Should().BeGreaterThan(0);
+                label.TextRectangle.Left.Should().Be(menu.TextRectangle.Left);
+            }
+        }
+        else if (scenario == 2)
+        {
+            draws.Should().ContainSingle();
+            label.TextRectangle.Should().Be(menu.TextRectangle);
+        }
+        else
+        {
+            draws.Where(draw => !string.IsNullOrEmpty(draw.Text)).Should().ContainSingle();
+            label.TextRectangle.Left.Should().Be(Math.Min(menu.TextRectangle.Left, menu.ArrowRectangle.Left));
+            label.TextRectangle.Right.Should().Be(Math.Max(menu.TextRectangle.Right, menu.ArrowRectangle.Right));
+            label.TextRectangle.Width.Should().BeGreaterThan(menu.TextRectangle.Width);
+        }
+    }
+
+    [WinFormsTheory]
+    [InlineData(RightToLeft.No, false)]
+    [InlineData(RightToLeft.Yes, false)]
+    [InlineData(RightToLeft.No, true)]
+    [InlineData(RightToLeft.Yes, true)]
+    public void ToolStripMenuItem_TextAlign_Unset_PreservesLeadingEdge(RightToLeft rightToLeft, bool hasShortcut)
+    {
+        using ToolStripMenuItem parent = new() { RightToLeft = rightToLeft };
+        using ToolStripMenuItem shortItem = new("File")
+        {
+            RightToLeft = rightToLeft,
+            ShortcutKeys = hasShortcut ? Keys.Control | Keys.F : Keys.None
+        };
+        using ToolStripMenuItem longItem = new("A much longer menu label") { RightToLeft = rightToLeft };
+        parent.DropDownItems.AddRange([shortItem, longItem]);
+        var menu = Assert.IsType<ToolStripDropDownMenu>(parent.DropDown);
+        TextFormatFlags expectedAlignment = TextFormatFlags.VerticalCenter
+            | (rightToLeft == RightToLeft.Yes ? TextFormatFlags.Right : TextFormatFlags.Left);
+        const TextFormatFlags alignmentMask = TextFormatFlags.HorizontalCenter | TextFormatFlags.Right
+            | TextFormatFlags.VerticalCenter | TextFormatFlags.Bottom;
+
+        foreach (ToolStripMenuItem item in new[] { shortItem, longItem })
+        {
+            ToolStripItemTextRenderEventArgs label = PaintMenuItem(item)[0];
+            item.TextAlign.Should().Be(ContentAlignment.MiddleCenter);
+            (label.TextFormat & alignmentMask).Should().Be(expectedAlignment);
+            if (rightToLeft == RightToLeft.Yes)
+            {
+                label.TextRectangle.Right.Should().Be(menu.TextRectangle.Right);
+            }
+            else
+            {
+                label.TextRectangle.Left.Should().Be(menu.TextRectangle.Left);
+            }
+
+            if (item.ShortcutKeys == Keys.None)
+            {
+                label.TextRectangle.Should().Be(menu.TextRectangle);
+            }
+        }
+    }
+
+    [WinFormsTheory]
+    [InlineData(false, RightToLeft.No)]
+    [InlineData(false, RightToLeft.Yes)]
+    [InlineData(true, RightToLeft.No)]
+    [InlineData(true, RightToLeft.Yes)]
+    public void ToolStripMenuItem_TextAlign_Clone_PreservesUnsetOrExplicitCenter(bool setAlignment, RightToLeft rightToLeft)
+    {
+        using ToolStripMenuItem original = new("File") { RightToLeft = rightToLeft };
+        using ToolStripMenuItem parent = new() { RightToLeft = rightToLeft };
+        parent.DropDownItems.Add(original);
+        PaintMenuItem(original);
+        if (setAlignment)
+        {
+            original.TextAlign = ContentAlignment.MiddleCenter;
+        }
+
+        using ToolStripMenuItem clone = original.Clone();
+        parent.DropDownItems.Add(clone);
+        TextFormatFlags expected = setAlignment
+            ? TextFormatFlags.HorizontalCenter
+            : rightToLeft == RightToLeft.Yes ? TextFormatFlags.Right : TextFormatFlags.Left;
+        const TextFormatFlags horizontalMask = TextFormatFlags.HorizontalCenter | TextFormatFlags.Right;
+        foreach (ToolStripMenuItem item in new[] { original, clone })
+        {
+            ToolStripItemTextRenderEventArgs label = PaintMenuItem(item)[0];
+            (label.TextFormat & horizontalMask).Should().Be(expected);
+        }
+    }
+
+    private static List<ToolStripItemTextRenderEventArgs> PaintMenuItem(ToolStripMenuItem item)
+    {
+        ToolStrip owner = item.Owner!;
+        List<ToolStripItemTextRenderEventArgs> draws = [];
+        ToolStripSystemRenderer renderer = new();
+        renderer.RenderItemText += (sender, e) => draws.Add(e);
+        owner.Renderer = renderer;
+        owner.PerformLayout();
+        using Bitmap bitmap = new(owner.Width, owner.Height);
+        using Graphics graphics = Graphics.FromImage(bitmap);
+        using PaintEventArgs e = new(graphics, item.Bounds);
+        item.TestAccessor.Dynamic.OnPaint(e);
+
+        return draws;
+    }
+
     public static TheoryData<bool, CheckState, CheckState> PerformClick_CheckOnClick_TheoryData() => new()
     {
         { true, CheckState.Unchecked, CheckState.Checked },

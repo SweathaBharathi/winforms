@@ -525,7 +525,11 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
         menuItem.ShowShortcutKeys = ShowShortcutKeys;
         menuItem.Tag = Tag;
         menuItem.Text = Text;
-        menuItem.TextAlign = TextAlign;
+        if (IsTextAlignSet || TextAlign != ContentAlignment.MiddleCenter)
+        {
+            menuItem.TextAlign = TextAlign;
+        }
+
         menuItem.TextDirection = TextDirection;
         menuItem.TextImageRelation = TextImageRelation;
         menuItem.ToolTipText = ToolTipText;
@@ -987,17 +991,54 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
 
             if ((DisplayStyle & ToolStripItemDisplayStyle.Text) == ToolStripItemDisplayStyle.Text)
             {
-                // render text AND shortcut
-                renderer.DrawItemText(new ToolStripItemTextRenderEventArgs(g, this, Text, InternalLayout.TextRectangle, textColor, Font, (rightToLeft) ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft));
                 bool showShortCut = ShowShortcutKeys;
                 if (!DesignMode)
                 {
                     showShortCut = showShortCut && !HasDropDownItems;
                 }
 
+                string? shortcutText = showShortCut ? GetShortcutText() : null;
+                bool hasVisibleShortcut = !string.IsNullOrEmpty(shortcutText);
+                ContentAlignment textAlign = TextAlign;
+                bool useLegacyAlignment = !IsTextAlignSet && textAlign == ContentAlignment.MiddleCenter;
+                if (useLegacyAlignment)
+                {
+                    textAlign = rightToLeft ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+                }
+
+                Rectangle textRectangle = InternalLayout.TextRectangle;
+                Rectangle shortcutRectangle = textRectangle;
+                if (hasVisibleShortcut)
+                {
+                    int shortcutWidth = Math.Min(textRectangle.Width, GetShortcutTextSize().Width);
+                    shortcutRectangle.Width = shortcutWidth;
+                    int labelWidth = Math.Max(0, textRectangle.Width - shortcutWidth - ((ToolStripDropDownMenu)Owner).TabWidth);
+                    if (rightToLeft)
+                    {
+                        textRectangle.X = textRectangle.Right - labelWidth;
+                    }
+                    else
+                    {
+                        shortcutRectangle.X = textRectangle.Right - shortcutWidth;
+                    }
+
+                    textRectangle.Width = labelWidth;
+                }
+                else if (!HasDropDownItems && !useLegacyAlignment)
+                {
+                    // Reclaim the unused arrow column without changing the text row's vertical bounds.
+                    Rectangle arrowRectangle = menuItemInternalLayout.ArrowRectangle;
+                    int left = Math.Min(textRectangle.Left, arrowRectangle.Left);
+                    int right = Math.Max(textRectangle.Right, arrowRectangle.Right);
+                    textRectangle.X = left;
+                    textRectangle.Width = right - left;
+                }
+
+                renderer.DrawItemText(new ToolStripItemTextRenderEventArgs(g, this, Text, textRectangle, textColor, Font, textAlign));
+
                 if (showShortCut)
                 {
-                    renderer.DrawItemText(new ToolStripItemTextRenderEventArgs(g, this, GetShortcutText(), InternalLayout.TextRectangle, textColor, Font, (rightToLeft) ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleRight));
+                    renderer.DrawItemText(new ToolStripItemTextRenderEventArgs(g, this, shortcutText, shortcutRectangle, textColor, Font, (rightToLeft) ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleRight));
                 }
             }
 

@@ -197,6 +197,8 @@ public partial class ToolStripDropDownMenu : ToolStripDropDown
     internal Rectangle TextRectangle
         => _textRectangle;
 
+    internal int TabWidth => _tabWidth;
+
     internal ToolStripScrollButton UpScrollButton
         => _upScrollButton ??= new ToolStripScrollButton(true) { ParentInternal = this };
 
