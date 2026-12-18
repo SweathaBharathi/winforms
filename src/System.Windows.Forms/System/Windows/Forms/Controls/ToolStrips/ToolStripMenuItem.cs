@@ -5,7 +5,6 @@ using System.ComponentModel;
 using System.ComponentModel.Design.Serialization;
 using System.Drawing;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows.Forms.Design;
 using System.Windows.Forms.Layout;
@@ -57,12 +56,6 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
 
     private static readonly object s_eventCheckedChanged = new();
     private static readonly object s_eventCheckStateChanged = new();
-
-    static ToolStripMenuItem()
-    {
-        TypeDescriptionProvider parentProvider = TypeDescriptor.GetProvider(typeof(ToolStripMenuItem));
-        TypeDescriptor.AddProvider(new ToolStripMenuItemTypeDescriptionProvider(parentProvider), typeof(ToolStripMenuItem));
-    }
 
     public ToolStripMenuItem()
     {
@@ -478,8 +471,6 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
     /// </summary>
     internal bool IsTopLevel => ParentInternal as ToolStripDropDown is null;
 
-    private bool UseLegacyTextAlignment => !IsTextAlignSet && TextAlign == ContentAlignment.MiddleCenter;
-
     [Browsable(false)]
     public bool IsMdiWindowListEntry => MdiForm is not null;
 
@@ -553,106 +544,6 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
         }
 
         return menuItem;
-    }
-
-    private sealed class ToolStripMenuItemTypeDescriptionProvider(TypeDescriptionProvider parentProvider) : TypeDescriptionProvider(parentProvider)
-    {
-        private readonly TypeDescriptionProvider _parentProvider = parentProvider;
-
-        public override void RegisterType<
-            [DynamicallyAccessedMembers(
-                DynamicallyAccessedMemberTypes.PublicConstructors
-                | DynamicallyAccessedMemberTypes.PublicMethods
-                | DynamicallyAccessedMemberTypes.PublicFields
-                | DynamicallyAccessedMemberTypes.PublicProperties
-                | DynamicallyAccessedMemberTypes.PublicEvents
-                | DynamicallyAccessedMemberTypes.Interfaces)] T>()
-            => _parentProvider.RegisterType<T>();
-
-        public override ICustomTypeDescriptor GetTypeDescriptor(Type objectType, object? instance)
-            => new ToolStripMenuItemTypeDescriptor(base.GetTypeDescriptor(objectType, instance));
-
-        public override ICustomTypeDescriptor GetTypeDescriptorFromRegisteredType(Type objectType, object? instance)
-            => new ToolStripMenuItemTypeDescriptor(base.GetTypeDescriptorFromRegisteredType(objectType, instance));
-    }
-
-    private sealed class ToolStripMenuItemTypeDescriptor(ICustomTypeDescriptor? parent) : CustomTypeDescriptor(parent)
-    {
-        private static readonly ConditionalWeakTable<PropertyDescriptor, ToolStripMenuItemTextAlignPropertyDescriptor> s_textAlignDescriptors = [];
-
-        [RequiresUnreferencedCode("TypeDescriptor uses reflection to retrieve component properties.")]
-        public override PropertyDescriptorCollection GetProperties()
-            => GetProperties(attributes: null);
-
-        [RequiresUnreferencedCode("TypeDescriptor uses reflection to retrieve component properties.")]
-        public override PropertyDescriptorCollection GetProperties(Attribute[]? attributes)
-            => WrapProperties(base.GetProperties(attributes));
-
-        public override PropertyDescriptorCollection GetPropertiesFromRegisteredType()
-            => WrapProperties(base.GetPropertiesFromRegisteredType());
-
-        private static PropertyDescriptorCollection WrapProperties(PropertyDescriptorCollection properties)
-        {
-            PropertyDescriptor[] descriptors = new PropertyDescriptor[properties.Count];
-            bool replacedTextAlign = false;
-
-            for (int i = 0; i < properties.Count; i++)
-            {
-                PropertyDescriptor property = properties[i]!;
-                if (property.Name == nameof(TextAlign) && property.ComponentType == typeof(ToolStripItem))
-                {
-                    property = s_textAlignDescriptors.GetValue(property, static inner => new ToolStripMenuItemTextAlignPropertyDescriptor(inner));
-                    replacedTextAlign = true;
-                }
-
-                descriptors[i] = property;
-            }
-
-            return replacedTextAlign ? new PropertyDescriptorCollection(descriptors, readOnly: true) : properties;
-        }
-    }
-
-    private sealed class ToolStripMenuItemTextAlignPropertyDescriptor(PropertyDescriptor inner) : PropertyDescriptor(inner)
-    {
-        public override Type ComponentType => inner.ComponentType;
-
-        public override bool IsReadOnly => inner.IsReadOnly;
-
-        public override Type PropertyType => inner.PropertyType;
-
-        public override bool CanResetValue(object component)
-            => component is ToolStripMenuItem menuItem ? menuItem.IsTextAlignSet : inner.CanResetValue(component);
-
-        public override object? GetValue(object? component) => inner.GetValue(component);
-
-        public override void ResetValue(object component)
-        {
-            if (component is ToolStripMenuItem menuItem)
-            {
-                menuItem.ResetTextAlignValue();
-                OnValueChanged(component, EventArgs.Empty);
-            }
-            else
-            {
-                inner.ResetValue(component);
-            }
-        }
-
-        public override void SetValue(object? component, object? value)
-        {
-            bool alignmentChanged = component is ToolStripMenuItem menuItem
-                && (!menuItem.IsTextAlignSet || !Equals(menuItem.TextAlign, value));
-
-            inner.SetValue(component, value);
-
-            if (alignmentChanged)
-            {
-                OnValueChanged(component, EventArgs.Empty);
-            }
-        }
-
-        public override bool ShouldSerializeValue(object component)
-            => component is ToolStripMenuItem menuItem ? menuItem.IsTextAlignSet : inner.ShouldSerializeValue(component);
     }
 
     internal override int DeviceDpi
@@ -1109,7 +1000,7 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
                 string? shortcutText = showShortCut ? GetShortcutText() : null;
                 bool hasVisibleShortcut = !string.IsNullOrEmpty(shortcutText);
                 ContentAlignment textAlign = TextAlign;
-                bool useLegacyAlignment = UseLegacyTextAlignment;
+                bool useLegacyAlignment = !IsTextAlignSet && textAlign == ContentAlignment.MiddleCenter;
                 if (useLegacyAlignment)
                 {
                     textAlign = rightToLeft ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
