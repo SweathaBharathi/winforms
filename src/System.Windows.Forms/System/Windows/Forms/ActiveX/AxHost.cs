@@ -377,8 +377,14 @@ public abstract unsafe partial class AxHost : Control, ISupportInitialize, ICust
         get
         {
             int ocState = GetOcState();
-            return (_axState[s_fOwnWindow] && (ocState > OC_RUNNING || (IsUserMode() && ocState >= OC_RUNNING)))
-                || ocState >= OC_INPLACE;
+
+            // Controls invisible at runtime can expose properties without in-place activation.
+            if (_axState[s_fOwnWindow] && (ocState > OC_RUNNING || (IsUserMode() && ocState == OC_RUNNING)))
+            {
+                return true;
+            }
+
+            return ocState >= OC_INPLACE;
         }
     }
 
