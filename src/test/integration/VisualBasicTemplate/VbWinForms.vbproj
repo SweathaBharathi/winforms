@@ -16,11 +16,7 @@
     <MyType>WindowsForms</MyType>
   </PropertyGroup>
 
-  <ItemGroup>
-    <Import Include="System.Data" />
-    <Import Include="System.Drawing" />
-    <Import Include="System.Windows.Forms" />
-  </ItemGroup>
+  <Import Project="..\..\..\pkg\Microsoft.Private.Winforms\sdk\dotnet-wpf\Microsoft.NET.Sdk.WindowsDesktop.WindowsForms.props" />
 
   <ItemGroup>
     <Compile Update="My Project\Application.Designer.vb">

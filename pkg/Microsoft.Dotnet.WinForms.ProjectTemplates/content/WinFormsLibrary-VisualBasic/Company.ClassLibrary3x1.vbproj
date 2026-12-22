@@ -8,10 +8,12 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
 
+  <!--#if (Framework != "net11.0" || TargetFrameworkOverride != "") -->
   <ItemGroup>
     <Import Include="System.Data" />
     <Import Include="System.Drawing" />
     <Import Include="System.Windows.Forms" />
   </ItemGroup>
+  <!--#endif -->
 
 </Project>

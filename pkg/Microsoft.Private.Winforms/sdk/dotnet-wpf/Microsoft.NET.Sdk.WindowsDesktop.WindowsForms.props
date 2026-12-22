@@ -6,6 +6,12 @@
    -->
 
 <Project>
+  <ItemGroup Condition="'$(UseWindowsForms)' == 'true' and '$(MSBuildProjectExtension)' == '.vbproj' and '$(DisableImplicitNamespaceImports)' != 'true'">
+    <Import Include="System.Data" Condition="'@(Import->WithMetadataValue('Identity', 'System.Data'))' == ''" />
+    <Import Include="System.Drawing" Condition="'@(Import->WithMetadataValue('Identity', 'System.Drawing'))' == ''" />
+    <Import Include="System.Windows.Forms" Condition="'@(Import->WithMetadataValue('Identity', 'System.Windows.Forms'))' == ''" />
+  </ItemGroup>
+
   <!--
     ============================================================
                       GenerateImplicitNamespaceImports

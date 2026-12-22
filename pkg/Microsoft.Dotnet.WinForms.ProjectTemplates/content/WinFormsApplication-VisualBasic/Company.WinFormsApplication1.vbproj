@@ -11,11 +11,13 @@
     <MyType>WindowsForms</MyType>
   </PropertyGroup>
 
+  <!--#if (Framework != "net11.0" || TargetFrameworkOverride != "") -->
   <ItemGroup>
     <Import Include="System.Data" />
     <Import Include="System.Drawing" />
     <Import Include="System.Windows.Forms" />
   </ItemGroup>
+  <!--#endif -->
 
   <ItemGroup>
     <Compile Update="My Project\Application.Designer.vb">
