@@ -237,7 +237,7 @@ public partial class FormTests
     [WinFormsTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Form_WmDpiChanged_ButtonAutoEllipsisPaintsWithoutClick(bool useCompatibleTextRendering)
+    public void Form_WmDpiChanged_ButtonAutoEllipsis_DrawToBitmapAfterSyntheticScaling(bool useCompatibleTextRendering)
     {
         using RemoteInvokeHandle handle = RemoteExecutor.Invoke(rendering =>
         {

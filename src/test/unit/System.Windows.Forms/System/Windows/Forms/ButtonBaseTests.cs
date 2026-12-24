@@ -796,6 +796,68 @@ public class ButtonBaseTests : AbstractButtonBaseTests
     }
 
     [WinFormsTheory]
+    [InlineData(96, -1)]
+    [InlineData(96, 0)]
+    [InlineData(96, 1)]
+    [InlineData(120, -1)]
+    [InlineData(120, 0)]
+    [InlineData(120, 1)]
+    public void ButtonBase_OnPaint_AutoEllipsis_CompatibleRendering_FirstLineHeightBoundary_PreservesCaption(
+        int dpi,
+        int heightOffset)
+    {
+        using Font font = new("Segoe UI", 24f * dpi / 96, FontStyle.Regular, GraphicsUnit.Pixel);
+        using SubButton control = new()
+        {
+            AutoEllipsis = true,
+            UseCompatibleTextRendering = true,
+            VisualStylesMode = VisualStylesMode.Classic,
+            Font = font,
+            TextAlign = ContentAlignment.TopLeft,
+            BackColor = Color.White,
+            ForeColor = Color.Red,
+            Text = "WWWW\r\nlast",
+            Size = new Size(200, 100)
+        };
+        using Bitmap bitmap = new(control.Width, control.Height);
+        bitmap.SetResolution(dpi, dpi);
+        using Graphics graphics = Graphics.FromImage(bitmap);
+        float lineHeight = font.GetHeight(graphics);
+
+        // Classic buttons reserve two pixels each for the border and text inset on both sides.
+        control.Height = (int)Math.Ceiling(lineHeight) + heightOffset + 8;
+        control.ShowToolTip = true;
+        using StringFormat format = control.CreateStringFormat();
+        Assert.True(format.FormatFlags.HasFlag(StringFormatFlags.LineLimit));
+        Rectangle textBounds = control.CreateStandardAdapter().CommonLayout().Layout().TextBounds;
+        Assert.True(textBounds.Height > 0);
+        Assert.Equal(heightOffset < 0, textBounds.Height < lineHeight);
+        graphics.MeasureString(control.Text, font, textBounds.Size, format, out int charactersFitted, out _);
+        Assert.Equal(heightOffset < 0, charactersFitted == 0);
+        using PaintEventArgs e = new(graphics, control.ClientRectangle);
+
+        control.OnPaint(e);
+
+        Assert.True(control.ShowToolTip);
+
+        // Check the upper half of the W glyphs, not just an ellipsis at the baseline.
+        int captionPixels = 0;
+        for (int y = textBounds.Top; y < textBounds.Top + (int)(lineHeight / 2); y++)
+        {
+            for (int x = textBounds.Left; x < textBounds.Right; x++)
+            {
+                Color pixel = bitmap.GetPixel(x, y);
+                if (pixel.R > pixel.G + 20 && pixel.R > pixel.B + 20)
+                {
+                    captionPixels++;
+                }
+            }
+        }
+
+        Assert.True(captionPixels > 0);
+    }
+
+    [WinFormsTheory]
     [InlineData(false, "\r\n")]
     [InlineData(false, "\n")]
     [InlineData(false, "\r")]
