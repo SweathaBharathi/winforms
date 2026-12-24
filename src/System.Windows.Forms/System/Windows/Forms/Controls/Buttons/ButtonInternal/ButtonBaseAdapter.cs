@@ -507,6 +507,15 @@ internal abstract partial class ButtonBaseAdapter
         hdc.DrawRectangle(r, hpen);
     }
 
+    private static void AllowPartialFirstLine(Graphics graphics, Font font, int height, StringFormat format)
+    {
+        // LineLimit suppresses the entire caption if not even the first line completely fits.
+        if (format.FormatFlags.HasFlag(StringFormatFlags.LineLimit) && height > 0 && height < font.GetHeight(graphics))
+        {
+            format.FormatFlags &= ~StringFormatFlags.LineLimit;
+        }
+    }
+
     /// <summary>
     ///  Draws the button's text. <paramref name="color"/> is the foreground color set with enabled/disabled state in mind.
     /// </summary>
@@ -530,6 +539,7 @@ internal abstract partial class ButtonBaseAdapter
 
             r.Width += 1;
             Control.ShowToolTip = Control.AutoEllipsis && Control.IsTextTruncated(g, r, stringFormat);
+            AllowPartialFirstLine(g, Control.Font, r.Height, stringFormat);
 
             if (disabledText3D && !Control.Enabled && !colors.Options.HighContrast)
             {

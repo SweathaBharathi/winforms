@@ -682,6 +682,7 @@ internal abstract partial class ButtonBaseAdapter
                 // GDI+ text rendering.
                 using var screen = GdiCache.GetScreenDCGraphics();
                 using StringFormat stringFormat = StringFormat;
+                AllowPartialFirstLine(screen.Graphics, Font, proposedSize.Height, stringFormat);
                 textSize = Size.Ceiling(
                     screen.Graphics.MeasureString(Text, Font, new SizeF(proposedSize.Width, proposedSize.Height),
                     stringFormat));

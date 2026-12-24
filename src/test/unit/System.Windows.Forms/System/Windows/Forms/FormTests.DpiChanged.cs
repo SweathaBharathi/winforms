@@ -234,6 +234,66 @@ public partial class FormTests
         handle.ExitCode.Should().Be(RemoteExecutor.SuccessExitCode);
     }
 
+    [WinFormsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Form_WmDpiChanged_ButtonAutoEllipsisPaintsWithoutClick(bool useCompatibleTextRendering)
+    {
+        using RemoteInvokeHandle handle = RemoteExecutor.Invoke(rendering =>
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2).Should().BeTrue();
+            Application.EnableVisualStyles();
+
+            const int StandardDpi = 96;
+            const int HighDpi = 120;
+            using DpiTestForm form = new() { AutoScaleMode = AutoScaleMode.Font };
+            SendDpiChange(form, panel: null, button: null, StandardDpi,
+                new Rectangle(form.Location, GetDpiScaledSize(form, StandardDpi)));
+            form.AutoScaleDimensions = form.CurrentAutoScaleDimensions;
+            using DpiTestButton button = new()
+            {
+                AutoEllipsis = true,
+                ForeColor = Color.Red,
+                Bounds = new Rectangle(19, 149, 75, 23),
+                Text = "this is button3",
+                UseCompatibleTextRendering = bool.Parse(rendering),
+                VisualStylesMode = VisualStylesMode.Classic
+            };
+            form.Controls.Add(button);
+
+            foreach (int dpi in new[] { HighDpi, StandardDpi })
+            {
+                Rectangle bounds = new(form.Location, GetDpiScaledSize(form, dpi));
+                SendDpiChange(form, panel: null, button, dpi, bounds);
+
+                Assert.Equal(dpi, button.DeviceDpi);
+                using Bitmap bitmap = new(button.Width, button.Height);
+                button.DrawToBitmap(bitmap, button.ClientRectangle);
+                Assert.True(HasCaptionPixels(bitmap), $"No caption at {dpi} DPI. Size: {button.Size}; font: {button.Font}.");
+                Assert.True(button.ShowToolTip);
+            }
+        }, useCompatibleTextRendering.ToString());
+
+        handle.ExitCode.Should().Be(RemoteExecutor.SuccessExitCode);
+
+        static bool HasCaptionPixels(Bitmap bitmap)
+        {
+            for (int y = 0; y < bitmap.Height; y++)
+            {
+                for (int x = 0; x < bitmap.Width; x++)
+                {
+                    Color pixel = bitmap.GetPixel(x, y);
+                    if (pixel.R > pixel.G + 20 && pixel.R > pixel.B + 20)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+
     private static Rectangle Scale(Rectangle bounds, SizeF factor) => new(
         (int)Math.Round(bounds.X * factor.Width),
         (int)Math.Round(bounds.Y * factor.Height),
