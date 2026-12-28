@@ -7,6 +7,19 @@ namespace Windows.Win32;
 
 internal static partial class PInvokeCore
 {
+    // The pinned metadata does not preserve this API's native error.
+    [DllImport(Libraries.User32, ExactSpelling = true, SetLastError = true)]
+    public static extern unsafe int MapWindowPoints(HWND hWndFrom, HWND hWndTo, Point* lpPoints, uint cPoints);
+
+    /// <inheritdoc cref="MapWindowPoints(HWND, HWND, Point*, uint)"/>
+    public static unsafe int MapWindowPoints(HWND hWndFrom, HWND hWndTo, ReadOnlySpan<Point> lpPoints)
+    {
+        fixed (Point* points = lpPoints)
+        {
+            return MapWindowPoints(hWndFrom, hWndTo, points, (uint)lpPoints.Length);
+        }
+    }
+
     /// <inheritdoc cref="MapWindowPoints(HWND, HWND, Point*, uint)"/>
     public static unsafe int MapWindowPoints<TFrom, TTo>(TFrom hWndFrom, TTo hWndTo, ref RECT lpRect)
         where TFrom : IHandle<HWND>

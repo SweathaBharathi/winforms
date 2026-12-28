@@ -5,6 +5,13 @@ namespace Windows.Win32;
 
 internal static unsafe partial class PInvokeCore
 {
+    // The pinned metadata predates the GetMonitorInfo last-error correction.
+    [DllImport(Libraries.User32, EntryPoint = "GetMonitorInfoW", ExactSpelling = true, SetLastError = true)]
+    public static extern BOOL GetMonitorInfo(HMONITOR hMonitor, MONITORINFO* lpmi);
+
+    [DllImport(Libraries.User32, EntryPoint = "GetMonitorInfoW", ExactSpelling = true, SetLastError = true)]
+    public static extern BOOL GetMonitorInfo(HMONITOR hMonitor, ref MONITORINFO lpmi);
+
     public delegate bool EnumDisplayMonitorsCallback(HMONITOR monitor, HDC hdc);
 
 #if NETFRAMEWORK

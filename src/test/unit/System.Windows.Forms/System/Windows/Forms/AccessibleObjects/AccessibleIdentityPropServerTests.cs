@@ -536,10 +536,10 @@ public unsafe class AccessibleIdentityPropServerTests
         [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         private static extern HWND CreateWindowExW(uint dwExStyle, string lpClassName, string lpWindowName, uint dwStyle, int x, int y, int nWidth, int nHeight, HWND hWndParent, nint hMenu, nint hInstance, nint lpParam);
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         private static extern nint SendMessageW(HWND hWnd, uint msg, nint wParam, string lParam);
 
-        [DllImport("user32.dll", ExactSpelling = true)]
+        [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
         private static extern BOOL DestroyWindow(HWND hWnd);
     }
 

@@ -18,7 +18,7 @@ public partial class ScalingBeforeChanges : Form
         InitializeComponent();
     }
 
-    [DllImport("user32", ExactSpelling = true)]
+    [DllImport("user32", ExactSpelling = true, SetLastError = true)]
     internal static extern bool EnableNonClientDpiScaling(HandleRef hWnd);
 
     [DllImport("user32", EntryPoint = "#2704")]

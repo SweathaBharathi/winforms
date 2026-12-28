@@ -106,7 +106,6 @@ GetEnhMetaFileBits
 GetForegroundWindow
 GetGuiResources
 GetIconInfo
-GetMonitorInfo
 GetObject
 GetObjectType
 GetPaletteEntries
@@ -124,7 +123,6 @@ GetWindowOrgEx
 GetWindowRect
 GetWindowText
 GetWindowTextLength
-GetWindowThreadProcessId
 GetWorldTransform
 GlobalAlloc
 GlobalFree
@@ -183,11 +181,11 @@ LoadIcon
 LoadRegTypeLib
 LPARAM
 LRESULT
-MapWindowPoints
 MAX_PATH
 MonitorFromPoint
 MonitorFromRect
 MonitorFromWindow
+MONITORINFO
 MONITORINFOEXW
 MONITORINFOF_*
 MsgWaitForMultipleObjectsEx

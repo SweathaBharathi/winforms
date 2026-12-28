@@ -128,9 +128,9 @@ FUNCFLAGS
 FUNCKIND
 GDI_ERROR
 GDTR_*
+GET_ANCESTOR_FLAGS
 GET_MODULE_HANDLE_EX_FLAG*
 GetActiveWindow
-GetAncestor
 GetAsyncKeyState
 GetAwarenessFromDpiAwarenessContext
 GetBitmapBits

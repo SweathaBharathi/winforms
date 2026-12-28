@@ -5,6 +5,10 @@ namespace Windows.Win32;
 
 internal static partial class PInvoke
 {
+    // The pinned metadata does not preserve this API's native error.
+    [DllImport(Libraries.User32, ExactSpelling = true, SetLastError = true)]
+    public static extern HWND GetAncestor(HWND hwnd, GET_ANCESTOR_FLAGS flags);
+
     /// <inheritdoc cref="GetAncestor(HWND, GET_ANCESTOR_FLAGS)"/>
     public static HWND GetAncestor<T>(T hwnd, GET_ANCESTOR_FLAGS flags) where T : IHandle<HWND>
     {
