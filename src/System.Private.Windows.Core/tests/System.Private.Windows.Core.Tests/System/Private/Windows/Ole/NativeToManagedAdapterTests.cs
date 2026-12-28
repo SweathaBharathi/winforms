@@ -106,13 +106,47 @@ public unsafe class NativeToManagedAdapterTests
     public void GetData_RtfWithoutNullTerminator_ReturnsRtfText()
     {
         const string rtf = "{\\rtf1\\ansi Test}";
-        MemoryStream stream = new(Encoding.Default.GetBytes(rtf));
+        MemoryStream stream = new(Encoding.ASCII.GetBytes(rtf));
         using HGlobalNativeDataObject dataObject = new(stream, (ushort)DataFormats.GetOrAddFormat(DataFormatNames.Rtf).Id);
 
         var composition = Composition.Create(ComHelpers.GetComPointer<IDataObject>(dataObject));
         object? data = composition.GetData(DataFormatNames.Rtf);
 
         data.Should().Be(rtf);
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("\0", false)]
+    [InlineData("\0ignored", false)]
+    [InlineData("", true)]
+    [InlineData("\0", true)]
+    [InlineData("\0ignored", true)]
+    public void GetData_Rtf_UsesWindowsAnsiEncoding(string suffix, bool useIStream)
+    {
+        byte[] rtf =
+        [
+            .. Encoding.ASCII.GetBytes("{\\rtf1\\ansi "),
+            0xE9, 0xA0, 0x82, 0xA0, 0xC3, 0xA9,
+            (byte)'}'
+        ];
+
+        string expected;
+        fixed (byte* buffer = rtf)
+        {
+            expected = Marshal.PtrToStringAnsi((nint)buffer, rtf.Length)!;
+        }
+
+        using MemoryStream stream = new([.. rtf, .. Encoding.ASCII.GetBytes(suffix)]);
+        ushort format = (ushort)DataFormats.GetOrAddFormat(DataFormatNames.Rtf).Id;
+        using NativeDataObjectMock dataObject = useIStream
+            ? new IStreamNativeDataObject(stream, format)
+            : new HGlobalNativeDataObject(stream, format);
+        var composition = Composition.Create(ComHelpers.GetComPointer<IDataObject>(dataObject));
+
+        composition.GetData(DataFormatNames.Rtf).Should().Be(expected);
+        composition.TryGetData(DataFormatNames.Rtf, out string? data).Should().BeTrue();
+        data.Should().Be(expected);
     }
 
 #if NET

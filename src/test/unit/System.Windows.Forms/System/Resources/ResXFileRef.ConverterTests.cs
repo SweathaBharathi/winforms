@@ -61,6 +61,18 @@ public class ResXFileRef_Converter
     }
 
     [Fact]
+    public void ConvertFrom_ReadsFileAsStringWithoutEncoding_UsesUtf8()
+    {
+        const string expected = "Text \u00e9\u0416\u65e5";
+        using TempFile file = TempFile.Create(Encoding.UTF8.GetBytes(expected));
+        ResXFileRef.Converter converter = new();
+
+        string result = (string)converter.ConvertFrom(null, null, $"{file.Path};System.String");
+
+        Assert.Equal(expected, result);
+    }
+
+    [Fact]
     public void ConvertFrom_ReadsFileAsStringUsingEncodingFromRefString()
     {
         string resxFileRefString = @"TestResources\Files\text.utf8.txt;System.String;utf-8";
