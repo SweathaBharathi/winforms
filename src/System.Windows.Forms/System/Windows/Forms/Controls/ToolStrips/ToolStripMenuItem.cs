@@ -974,7 +974,7 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
 
         bool rightToLeft = (RightToLeft == RightToLeft.Yes);
 
-        if (InternalLayout is ToolStripMenuItemInternalLayout menuItemInternalLayout && menuItemInternalLayout.UseMenuLayout)
+        if (Owner is ToolStripDropDownMenu menu && InternalLayout is ToolStripMenuItemInternalLayout menuItemInternalLayout)
         {
             // Support for special DropDownMenu layout
             if (CheckState != CheckState.Unchecked && menuItemInternalLayout.PaintCheck)
@@ -988,6 +988,10 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
                 if (checkRectangle.Width != 0)
                 {
                     renderer.DrawItemCheck(new ToolStripItemImageRenderEventArgs(g, this, CheckedImage, checkRectangle));
+                    if (Owner != menu)
+                    {
+                        return;
+                    }
                 }
             }
 
@@ -1010,11 +1014,11 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
 
                 Rectangle textRectangle = InternalLayout.TextRectangle;
                 Rectangle shortcutRectangle = textRectangle;
-                if (hasVisibleShortcut)
+                if (hasVisibleShortcut && !useLegacyAlignment)
                 {
                     int shortcutWidth = Math.Min(textRectangle.Width, GetShortcutTextSize().Width);
                     shortcutRectangle.Width = shortcutWidth;
-                    int labelWidth = Math.Max(0, textRectangle.Width - shortcutWidth - ((ToolStripDropDownMenu)Owner).TabWidth);
+                    int labelWidth = Math.Max(0, textRectangle.Width - shortcutWidth - menu.TabWidth);
                     if (rightToLeft)
                     {
                         textRectangle.X = textRectangle.Right - labelWidth;

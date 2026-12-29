@@ -3377,12 +3377,16 @@ public abstract partial class ToolStripItem :
             return;
         }
 
-        TextAlign = ContentAlignment.MiddleCenter;
-        if (this is ToolStripMenuItem && IsTextAlignSet)
+        if (this is not ToolStripMenuItem)
         {
-            _state[s_stateTextAlignSet] = false;
-            InvalidateItemLayout(PropertyNames.TextAlign);
+            TextAlign = ContentAlignment.MiddleCenter;
+            return;
         }
+
+        using LayoutTransaction transaction = new(Owner, this, PropertyNames.TextAlign);
+        TextAlign = ContentAlignment.MiddleCenter;
+        _state[s_stateTextAlignSet] = false;
+        InvalidateItemLayout(PropertyNames.TextAlign);
     }
 
     /// <summary>

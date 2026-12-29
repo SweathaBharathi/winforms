@@ -96,7 +96,7 @@ public partial class ToolStripMenuItem
                         Rectangle checkRectangle = menu.CheckRectangle;
                         if (menu.RightToLeft == RightToLeft.Yes)
                         {
-                            checkRectangle.X += GetWidthAdjustment(menu);
+                            checkRectangle.X += GetImageWidthAdjustment(menu);
                         }
 
                         if (_ownerItem.CheckedImage is not null)
@@ -127,7 +127,7 @@ public partial class ToolStripMenuItem
                         Rectangle imageRect = menu.ImageRectangle;
                         if (menu.RightToLeft == RightToLeft.Yes)
                         {
-                            imageRect.X += GetWidthAdjustment(menu);
+                            imageRect.X += GetImageWidthAdjustment(menu);
                         }
 
                         if (_ownerItem.ImageScaling == ToolStripItemImageScaling.SizeToFit)
@@ -182,6 +182,11 @@ public partial class ToolStripMenuItem
                 return _ownerItem.Owner is ToolStripDropDownMenu;
             }
         }
+
+        private int GetImageWidthAdjustment(ToolStripDropDownMenu menu)
+            => menu.FixedWidthExpansion is int expansion and > 0
+                ? expansion - _ownerItem.Bounds.Left
+                : GetWidthAdjustment(menu);
 
         private int GetWidthAdjustment(ToolStripDropDownMenu menu)
             => _ownerItem.UseLegacyTextAlignment

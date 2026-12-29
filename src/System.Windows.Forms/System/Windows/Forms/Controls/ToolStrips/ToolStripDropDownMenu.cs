@@ -134,8 +134,14 @@ public partial class ToolStripDropDownMenu : ToolStripDropDown
     {
         get
         {
-            _imageMarginBounds.Height = Height;
-            return _imageMarginBounds;
+            Rectangle bounds = _imageMarginBounds;
+            bounds.Height = Height;
+            if (RightToLeft == RightToLeft.Yes)
+            {
+                bounds.X += FixedWidthExpansion;
+            }
+
+            return bounds;
         }
     }
 
@@ -162,6 +168,8 @@ public partial class ToolStripDropDownMenu : ToolStripDropDown
     }
 
     private int PreferredMenuWidth => Math.Max(MaxItemSize.Width, _maxFixedMenuItemWidth) - PaddingToTrim;
+
+    internal int FixedWidthExpansion => AutoSize ? Math.Max(0, _maxFixedMenuItemWidth - _maxItemSize.Width) : 0;
 
     [DefaultValue(true)]
     [SRDescription(nameof(SR.ToolStripDropDownMenuShowImageMarginDescr))]
