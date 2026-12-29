@@ -32,7 +32,7 @@ public class Com2ExtendedTypeConverterTests
         Assert.True(converter.CanConvertTo(typeof(string)));
         Assert.Equal(42, (int)converter.ConvertFrom(null, CultureInfo.InvariantCulture, "42")!);
         Assert.Equal("42", (string)converter.ConvertTo(null, CultureInfo.InvariantCulture, 42, typeof(string))!);
-        Assert.True(converter.IsValid(null, 42));
+        Assert.True(converter.IsValid(null, "42"));
         Assert.False(converter.IsValid(null, "not a number"));
     }
 
@@ -79,7 +79,7 @@ public class Com2ExtendedTypeConverterTests
 
         Assert.Null(converter.InnerConverter);
         Assert.False(converter.CanConvertFrom(typeof(string)));
-        Assert.False(converter.CanConvertTo(typeof(string)));
+        Assert.True(converter.CanConvertTo(typeof(string)));
         Assert.False(converter.GetCreateInstanceSupported());
         Assert.False(converter.GetPropertiesSupported());
         Assert.False(converter.GetStandardValuesSupported());

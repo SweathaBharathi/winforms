@@ -47,16 +47,16 @@ public class Com2EnumConverterTests
         TestEnum values = new();
         Com2EnumConverter converter = new(values);
 
-        StandardValuesCollection firstValues = converter.GetStandardValues()!;
+        StandardValuesCollection firstValues = converter.GetStandardValues(context: null)!;
         Assert.Equal(new object[] { 1, 2 }, firstValues.Cast<object>().ToArray());
-        Assert.Same(firstValues, converter.GetStandardValues());
+        Assert.Same(firstValues, converter.GetStandardValues(context: null));
 
         values.SetValues(["Updated"], [3]);
-        Assert.Same(firstValues, converter.GetStandardValues());
+        Assert.Same(firstValues, converter.GetStandardValues(context: null));
 
         converter.RefreshValues();
 
-        StandardValuesCollection refreshedValues = converter.GetStandardValues()!;
+        StandardValuesCollection refreshedValues = converter.GetStandardValues(context: null)!;
         Assert.NotSame(firstValues, refreshedValues);
         Assert.Equal(new object[] { 3 }, refreshedValues.Cast<object>().ToArray());
     }
