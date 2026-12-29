@@ -10,6 +10,9 @@ using System.Windows.Forms.ComponentModel.Com2Interop;
 
 namespace System.Windows.Forms.Tests.ComponentModel.Com2Interop;
 
+/// <summary>
+///  Tests delegation by the COM extended type converter.
+/// </summary>
 public class Com2ExtendedTypeConverterTests
 {
     [Fact]

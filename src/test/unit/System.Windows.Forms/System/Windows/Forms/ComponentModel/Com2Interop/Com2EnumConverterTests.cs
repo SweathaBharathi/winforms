@@ -7,6 +7,9 @@ using static System.ComponentModel.TypeConverter;
 
 namespace System.Windows.Forms.Tests.ComponentModel.Com2Interop;
 
+/// <summary>
+///  Tests the COM enum type converter.
+/// </summary>
 public class Com2EnumConverterTests
 {
     [Fact]
@@ -69,12 +72,18 @@ public class Com2EnumConverterTests
 
     private static Com2EnumConverter CreateConverter() => new(new TestEnum());
 
+    /// <summary>
+    ///  Enum type used to verify conversion to a managed enum.
+    /// </summary>
     private enum TestOptions
     {
         First = 1,
         Second = 2
     }
 
+    /// <summary>
+    ///  Supplies replaceable values for converter cache tests.
+    /// </summary>
     private sealed class TestEnum : Com2Enum
     {
         public TestEnum() => SetValues(["First", "Second"], [1, 2]);

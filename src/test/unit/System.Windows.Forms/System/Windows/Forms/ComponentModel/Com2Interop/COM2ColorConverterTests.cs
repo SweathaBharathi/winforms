@@ -7,6 +7,9 @@ using Windows.Win32.System.Variant;
 
 namespace System.Windows.Forms.Tests.ComponentModel.Com2Interop;
 
+/// <summary>
+///  Tests the COM OLE color converter.
+/// </summary>
 public class COM2ColorConverterTests
 {
     private static readonly Com2PropertyDescriptor s_stubDescriptor = new(
