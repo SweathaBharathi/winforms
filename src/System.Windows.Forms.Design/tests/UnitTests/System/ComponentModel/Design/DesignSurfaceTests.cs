@@ -1020,23 +1020,44 @@ public class DesignSurfaceTests
         Assert.Throws<ArgumentNullException>("rootComponentType", () => surface.BeginLoad((Type)null));
     }
 
-    [Fact]
+    [WinFormsFact]
     public void DesignSurface_Add_Flushed_EventHandler()
     {
         using DesignSurface surface = new();
-        EventHandler handler = (sender, e) => { };
+        int callCount = 0;
+        EventHandler handler = (sender, e) =>
+        {
+            Assert.Same(surface, sender);
+            Assert.Same(EventArgs.Empty, e);
+            callCount++;
+        };
 
         surface.Flushed += handler;
+        surface.Flush();
+        Assert.Equal(1, callCount);
+
+        surface.Flush();
+        Assert.Equal(2, callCount);
     }
 
-    [Fact]
+    [WinFormsFact]
     public void DesignSurface_Remove_Flushed_EventHandler()
     {
         using DesignSurface surface = new();
-        EventHandler handler = (sender, e) => { };
+        int callCount = 0;
+        EventHandler handler = (sender, e) => callCount++;
 
         surface.Flushed += handler;
+        surface.Flush();
+        Assert.Equal(1, callCount);
+
         surface.Flushed -= handler;
+        surface.Flush();
+        Assert.Equal(1, callCount);
+
+        surface.Flushed -= handler;
+        surface.Flush();
+        Assert.Equal(1, callCount);
     }
 
     [WinFormsFact]

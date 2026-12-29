@@ -6,8 +6,6 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Moq;
 
-using System.Reflection;
-
 namespace System.ComponentModel.Design.Tests;
 
 public class InheritanceServiceTests
@@ -613,7 +611,7 @@ public class InheritanceServiceTests
     [Fact]
     public void InheritanceService_IgnoreInheritedMember_MemberInfo_IComponent()
     {
-        MemberInfo member = typeof(Component).GetMethod(nameof(Component.Dispose));
+        MemberInfo member = typeof(Component).GetMethod(nameof(Component.Dispose), Type.EmptyTypes)!;
         using Component component = new();
         using SubInheritanceService service = new();
 
