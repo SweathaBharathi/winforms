@@ -17,7 +17,8 @@ public partial class ToolStripDropDownMenu
             Size preferredSize = base.GetPreferredSize(container, proposedConstraints);
             if (container is ToolStripDropDownMenu dropDownMenu)
             {
-                preferredSize.Width = dropDownMenu.MaxItemSize.Width - dropDownMenu.PaddingToTrim;
+                // Fixed-width rows can extend beyond the shared text columns.
+                preferredSize.Width = dropDownMenu.PreferredMenuWidth;
             }
 
             return preferredSize;

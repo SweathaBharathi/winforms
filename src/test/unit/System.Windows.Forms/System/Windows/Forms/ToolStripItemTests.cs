@@ -8304,6 +8304,28 @@ public class ToolStripItemTests
         Assert.Equal(value, item.TextAlign);
     }
 
+    [WinFormsFact]
+    public void ToolStripItem_TextAlign_Reset_PreservesDefaultSerialization()
+    {
+        using SubToolStripItem item = new();
+        PropertyDescriptor property = TypeDescriptor.GetProperties(item)[nameof(item.TextAlign)]!;
+        property.ShouldSerializeValue(item).Should().BeFalse();
+        property.CanResetValue(item).Should().BeFalse();
+
+        item.TextAlign = ContentAlignment.MiddleCenter;
+        property.ShouldSerializeValue(item).Should().BeFalse();
+        property.CanResetValue(item).Should().BeFalse();
+
+        item.TextAlign = ContentAlignment.BottomRight;
+        property.ShouldSerializeValue(item).Should().BeTrue();
+        property.CanResetValue(item).Should().BeTrue();
+        property.ResetValue(item);
+
+        item.TextAlign.Should().Be(ContentAlignment.MiddleCenter);
+        property.ShouldSerializeValue(item).Should().BeFalse();
+        property.CanResetValue(item).Should().BeFalse();
+    }
+
     [WinFormsTheory]
     [InlineData(ContentAlignment.TopLeft, 1)]
     [InlineData(ContentAlignment.TopCenter, 1)]

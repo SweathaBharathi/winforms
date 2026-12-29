@@ -501,11 +501,16 @@ public class ToolStripMenuItemTests
     }
 
     [WinFormsTheory]
-    [InlineData(RightToLeft.No, false)]
-    [InlineData(RightToLeft.Yes, false)]
-    [InlineData(RightToLeft.No, true)]
-    [InlineData(RightToLeft.Yes, true)]
-    public void ToolStripMenuItem_TextAlign_Unset_PreservesLeadingEdge(RightToLeft rightToLeft, bool hasShortcut)
+    [InlineData(RightToLeft.No, false, false)]
+    [InlineData(RightToLeft.Yes, false, false)]
+    [InlineData(RightToLeft.No, true, false)]
+    [InlineData(RightToLeft.Yes, true, false)]
+    [InlineData(RightToLeft.No, false, true)]
+    [InlineData(RightToLeft.Yes, false, true)]
+    [InlineData(RightToLeft.No, true, true)]
+    [InlineData(RightToLeft.Yes, true, true)]
+    public void ToolStripMenuItem_TextAlign_Unset_PreservesLeadingEdge(
+        RightToLeft rightToLeft, bool hasShortcut, bool fixedSize)
     {
         using ToolStripMenuItem parent = new() { RightToLeft = rightToLeft };
         using ToolStripMenuItem shortItem = new("File")
@@ -516,6 +521,17 @@ public class ToolStripMenuItemTests
         using ToolStripMenuItem longItem = new("A much longer menu label") { RightToLeft = rightToLeft };
         parent.DropDownItems.AddRange([shortItem, longItem]);
         var menu = Assert.IsType<ToolStripDropDownMenu>(parent.DropDown);
+        if (fixedSize)
+        {
+            menu.AutoSize = false;
+            menu.Size = new Size(350, 250);
+            foreach (ToolStripMenuItem item in new[] { shortItem, longItem })
+            {
+                item.AutoSize = false;
+                item.Size = new Size(300, 100);
+            }
+        }
+
         TextFormatFlags expectedAlignment = TextFormatFlags.VerticalCenter
             | (rightToLeft == RightToLeft.Yes ? TextFormatFlags.Right : TextFormatFlags.Left);
         const TextFormatFlags alignmentMask = TextFormatFlags.HorizontalCenter | TextFormatFlags.Right
@@ -571,12 +587,296 @@ public class ToolStripMenuItemTests
         }
     }
 
-    private static List<ToolStripItemTextRenderEventArgs> PaintMenuItem(ToolStripMenuItem item)
+    [WinFormsTheory]
+    [InlineData(RightToLeft.No)]
+    [InlineData(RightToLeft.Yes)]
+    public void ToolStripMenuItem_TextAlign_ExplicitCenter_Serializes(RightToLeft rightToLeft)
+    {
+        using ToolStripMenuItem parent = new() { RightToLeft = rightToLeft };
+        using ToolStripMenuItem item = new("File") { RightToLeft = rightToLeft };
+        using ToolStripMenuItem restored = new("File") { RightToLeft = rightToLeft };
+        parent.DropDownItems.AddRange([item, restored]);
+        PropertyDescriptor property = TypeDescriptor.GetProperties(item)[nameof(item.TextAlign)]!;
+        property.ShouldSerializeValue(item).Should().BeFalse();
+        property.CanResetValue(item).Should().BeFalse();
+
+        item.TextAlign = ContentAlignment.MiddleCenter;
+
+        property.ShouldSerializeValue(item).Should().BeTrue();
+        property.CanResetValue(item).Should().BeTrue();
+        property.SetValue(restored, property.GetValue(item));
+        ToolStripItemTextRenderEventArgs expected = PaintMenuItem(item)[0];
+        ToolStripItemTextRenderEventArgs actual = PaintMenuItem(restored)[0];
+        actual.TextFormat.Should().Be(expected.TextFormat);
+        actual.TextRectangle.Should().Be(expected.TextRectangle);
+    }
+
+    [WinFormsTheory]
+    [InlineData(RightToLeft.No, ContentAlignment.MiddleCenter)]
+    [InlineData(RightToLeft.Yes, ContentAlignment.MiddleCenter)]
+    [InlineData(RightToLeft.No, ContentAlignment.MiddleRight)]
+    [InlineData(RightToLeft.Yes, ContentAlignment.MiddleRight)]
+    public void ToolStripMenuItem_TextAlign_Reset_RestoresUnsetBehavior(RightToLeft rightToLeft, ContentAlignment alignment)
+    {
+        using ToolStripMenuItem parent = new() { RightToLeft = rightToLeft };
+        using ToolStripMenuItem item = new("File") { RightToLeft = rightToLeft };
+        parent.DropDownItems.Add(item);
+        ToolStripItemTextRenderEventArgs expected = PaintMenuItem(item)[0];
+        PropertyDescriptor property = TypeDescriptor.GetProperties(item)[nameof(item.TextAlign)]!;
+        item.TextAlign = alignment;
+        PaintMenuItem(item);
+
+        property.ResetValue(item);
+
+        item.TextAlign.Should().Be(ContentAlignment.MiddleCenter);
+        property.ShouldSerializeValue(item).Should().BeFalse();
+        property.CanResetValue(item).Should().BeFalse();
+        ToolStripItemTextRenderEventArgs actual = PaintMenuItem(item)[0];
+        actual.TextFormat.Should().Be(expected.TextFormat);
+        actual.TextRectangle.Should().Be(expected.TextRectangle);
+        property.ResetValue(item);
+        property.ShouldSerializeValue(item).Should().BeFalse();
+        PaintMenuItem(item)[0].TextFormat.Should().Be(expected.TextFormat);
+        parent.DropDown.IsHandleCreated.Should().BeFalse();
+    }
+
+    [WinFormsTheory]
+    [MemberData(nameof(TextAlign_Paint_TestData))]
+    public void ToolStripMenuItem_TextAlign_FixedSize_UsesItemBounds(
+        ContentAlignment alignment, TextFormatFlags expectedFlags, RightToLeft rightToLeft, int scenario)
+    {
+        using Bitmap image = new(16, 16);
+        using ToolStripMenuItem parent = new() { RightToLeft = rightToLeft };
+        using ToolStripMenuItem item = new("File")
+        {
+            RightToLeft = rightToLeft,
+            TextAlign = alignment,
+            ShortcutKeys = scenario == 0 ? Keys.None : Keys.Control | Keys.F,
+            ShowShortcutKeys = scenario != 3,
+            Image = image,
+            Checked = true
+        };
+        parent.DropDownItems.Add(item);
+        if (scenario == 2)
+        {
+            item.DropDownItems.Add("Child");
+        }
+
+        var menu = Assert.IsType<ToolStripDropDownMenu>(parent.DropDown);
+        menu.ShowCheckMargin = true;
+        Rectangle imageRectangle = Rectangle.Empty;
+        Rectangle checkRectangle = Rectangle.Empty;
+        Rectangle arrowRectangle = Rectangle.Empty;
+        void CaptureRectangles(ToolStripSystemRenderer renderer)
+        {
+            renderer.RenderItemImage += (_, e) => imageRectangle = e.ImageRectangle;
+            renderer.RenderItemCheck += (_, e) => checkRectangle = e.ImageRectangle;
+            renderer.RenderArrow += (_, e) => arrowRectangle = e.ArrowRectangle;
+        }
+
+        List<ToolStripItemTextRenderEventArgs> original = PaintMenuItem(item, CaptureRectangles);
+        Size originalSize = item.Size;
+        Rectangle originalImage = imageRectangle;
+        Rectangle originalCheck = checkRectangle;
+        Rectangle originalArrow = arrowRectangle;
+        const int ExtraWidth = 100;
+        const int ExtraHeight = 60;
+        menu.AutoSize = false;
+        menu.Size += new Size(ExtraWidth, ExtraHeight);
+        item.AutoSize = false;
+        item.Size += new Size(ExtraWidth, ExtraHeight);
+
+        List<ToolStripItemTextRenderEventArgs> resized = PaintMenuItem(item, CaptureRectangles);
+
+        item.Size.Should().Be(originalSize + new Size(ExtraWidth, ExtraHeight));
+        Rectangle expectedLabel = original[0].TextRectangle;
+        expectedLabel.Size += new Size(ExtraWidth, ExtraHeight);
+        resized[0].TextRectangle.Should().Be(expectedLabel);
+        const TextFormatFlags alignmentMask = TextFormatFlags.HorizontalCenter | TextFormatFlags.Right
+            | TextFormatFlags.VerticalCenter | TextFormatFlags.Bottom;
+        (resized[0].TextFormat & alignmentMask).Should().Be(expectedFlags);
+        if (scenario == 1)
+        {
+            Rectangle expectedShortcut = original[1].TextRectangle;
+            if (rightToLeft == RightToLeft.No)
+            {
+                expectedShortcut.X += ExtraWidth;
+            }
+
+            expectedShortcut.Height += ExtraHeight;
+            resized[1].TextRectangle.Should().Be(expectedShortcut);
+            resized[0].TextRectangle.IntersectsWith(resized[1].TextRectangle).Should().BeFalse();
+        }
+
+        int imageOffset = rightToLeft == RightToLeft.Yes ? ExtraWidth : 0;
+        imageRectangle.X.Should().Be(originalImage.X + imageOffset);
+        checkRectangle.X.Should().Be(originalCheck.X + imageOffset);
+        imageRectangle.IntersectsWith(resized[0].TextRectangle).Should().BeFalse();
+        checkRectangle.IntersectsWith(resized[0].TextRectangle).Should().BeFalse();
+        if (scenario == 2)
+        {
+            int arrowOffset = rightToLeft == RightToLeft.No ? ExtraWidth : 0;
+            arrowRectangle.X.Should().Be(originalArrow.X + arrowOffset);
+            arrowRectangle.IntersectsWith(resized[0].TextRectangle).Should().BeFalse();
+        }
+    }
+
+    [WinFormsTheory]
+    [InlineData(RightToLeft.No, false)]
+    [InlineData(RightToLeft.Yes, false)]
+    [InlineData(RightToLeft.No, true)]
+    [InlineData(RightToLeft.Yes, true)]
+    public void ToolStripMenuItem_TextAlign_FixedSize_FitsVisibleAutoSizedDropDown(RightToLeft rightToLeft, bool hasShortcut)
+    {
+        using ToolStripMenuItem parent = new() { RightToLeft = rightToLeft };
+        using ToolStripMenuItem item = new("File")
+        {
+            AutoSize = false,
+            Size = new Size(150, 30),
+            RightToLeft = rightToLeft,
+            TextAlign = rightToLeft == RightToLeft.No ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft,
+            ShortcutKeys = hasShortcut ? Keys.Control | Keys.F : Keys.None
+        };
+        parent.DropDownItems.Add(item);
+        ToolStripDropDown popup = parent.DropDown;
+        popup.AutoClose = false;
+        ToolStripSystemRenderer renderer = new();
+        List<Rectangle> textBounds = [];
+        Rectangle labelBounds = Rectangle.Empty;
+        renderer.RenderItemText += (_, e) =>
+        {
+            if (e.Item == item && !string.IsNullOrEmpty(e.Text))
+            {
+                Rectangle bounds = e.TextRectangle;
+                bounds.Offset(item.Bounds.Location);
+                textBounds.Add(bounds);
+                if (e.Text == item.Text)
+                {
+                    labelBounds = bounds;
+                }
+            }
+        };
+        popup.Renderer = renderer;
+        popup.Show(Point.Empty);
+
+        try
+        {
+            popup.Visible.Should().BeTrue();
+            popup.AutoSize.Should().BeTrue();
+            using Bitmap bitmap = new(popup.Width, popup.Height);
+            popup.DrawToBitmap(bitmap, popup.ClientRectangle);
+
+            popup.ClientRectangle.Contains(item.Bounds).Should().BeTrue();
+            textBounds.Distinct().Should().HaveCount(hasShortcut ? 2 : 1);
+            textBounds.Should().OnlyContain(bounds => popup.ClientRectangle.Contains(bounds));
+            labelBounds.Width.Should().BeGreaterThan(0);
+
+            item.DisplayStyle = ToolStripItemDisplayStyle.None;
+            using Bitmap withoutText = new(popup.Width, popup.Height);
+            popup.DrawToBitmap(withoutText, popup.ClientRectangle);
+            HasDifferentPixels(bitmap, withoutText, labelBounds).Should().BeTrue();
+
+            int originalWidth = popup.Width;
+            using ToolStripMenuItem hiddenItem = new()
+            {
+                Available = false,
+                AutoSize = false,
+                Size = new Size(250, 30)
+            };
+            popup.Items.Add(hiddenItem);
+            popup.Width.Should().Be(originalWidth);
+
+            item.Width += 30;
+            popup.ClientRectangle.Contains(item.Bounds).Should().BeTrue();
+            popup.Width.Should().BeGreaterThan(originalWidth);
+            item.Width -= 30;
+            popup.Width.Should().Be(originalWidth);
+        }
+        finally
+        {
+            popup.Close();
+        }
+    }
+
+    [WinFormsTheory]
+    [InlineData(30)]
+    [InlineData(60)]
+    public void ToolStripMenuItem_TextAlign_VerticalAlignment_MovesRenderedText(int rowHeight)
+    {
+        using Font font = new("Segoe UI", 13, GraphicsUnit.Pixel);
+        using ToolStripMenuItem parent = new();
+        using ToolStripMenuItem item = new("File")
+        {
+            AutoSize = false,
+            Size = new Size(150, rowHeight),
+            Font = font
+        };
+        parent.DropDownItems.Add(item);
+        ToolStripDropDown popup = parent.DropDown;
+        popup.AutoClose = false;
+        popup.Renderer = new ToolStripSystemRenderer();
+        popup.Show(Point.Empty);
+
+        try
+        {
+            item.DisplayStyle = ToolStripItemDisplayStyle.None;
+            using Bitmap background = new(popup.Width, popup.Height);
+            popup.DrawToBitmap(background, popup.ClientRectangle);
+            item.DisplayStyle = ToolStripItemDisplayStyle.Text;
+
+            int PaintAndFindFirstTextRow(ContentAlignment alignment)
+            {
+                item.TextAlign = alignment;
+                using Bitmap rendered = new(popup.Width, popup.Height);
+                popup.DrawToBitmap(rendered, popup.ClientRectangle);
+                Rectangle bounds = item.Bounds;
+                for (int y = bounds.Top; y < bounds.Bottom; y++)
+                {
+                    if (HasDifferentPixels(rendered, background, new Rectangle(bounds.Left, y, bounds.Width, 1)))
+                    {
+                        return y;
+                    }
+                }
+
+                throw new InvalidOperationException($"No text pixels found for {alignment}.");
+            }
+
+            int top = PaintAndFindFirstTextRow(ContentAlignment.TopRight);
+            int middle = PaintAndFindFirstTextRow(ContentAlignment.MiddleRight);
+            int bottom = PaintAndFindFirstTextRow(ContentAlignment.BottomRight);
+            middle.Should().BeGreaterThan(top);
+            bottom.Should().BeGreaterThan(middle);
+        }
+        finally
+        {
+            popup.Close();
+        }
+    }
+
+    private static bool HasDifferentPixels(Bitmap first, Bitmap second, Rectangle bounds)
+    {
+        for (int y = bounds.Top; y < bounds.Bottom; y++)
+        {
+            for (int x = bounds.Left; x < bounds.Right; x++)
+            {
+                if (first.GetPixel(x, y) != second.GetPixel(x, y))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static List<ToolStripItemTextRenderEventArgs> PaintMenuItem(
+        ToolStripMenuItem item, Action<ToolStripSystemRenderer>? configureRenderer = null)
     {
         ToolStrip owner = item.Owner!;
         List<ToolStripItemTextRenderEventArgs> draws = [];
         ToolStripSystemRenderer renderer = new();
         renderer.RenderItemText += (sender, e) => draws.Add(e);
+        configureRenderer?.Invoke(renderer);
         owner.Renderer = renderer;
         owner.PerformLayout();
         using Bitmap bitmap = new(owner.Width, owner.Height);

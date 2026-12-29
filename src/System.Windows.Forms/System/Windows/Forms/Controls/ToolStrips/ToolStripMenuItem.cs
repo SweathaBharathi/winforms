@@ -471,6 +471,8 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
     /// </summary>
     internal bool IsTopLevel => ParentInternal as ToolStripDropDown is null;
 
+    private bool UseLegacyTextAlignment => !IsTextAlignSet && TextAlign == ContentAlignment.MiddleCenter;
+
     [Browsable(false)]
     public bool IsMdiWindowListEntry => MdiForm is not null;
 
@@ -1000,7 +1002,7 @@ public partial class ToolStripMenuItem : ToolStripDropDownItem
                 string? shortcutText = showShortCut ? GetShortcutText() : null;
                 bool hasVisibleShortcut = !string.IsNullOrEmpty(shortcutText);
                 ContentAlignment textAlign = TextAlign;
-                bool useLegacyAlignment = !IsTextAlignSet && textAlign == ContentAlignment.MiddleCenter;
+                bool useLegacyAlignment = UseLegacyTextAlignment;
                 if (useLegacyAlignment)
                 {
                     textAlign = rightToLeft ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;

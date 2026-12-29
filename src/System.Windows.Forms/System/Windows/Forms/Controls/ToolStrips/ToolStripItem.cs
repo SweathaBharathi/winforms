@@ -1874,7 +1874,6 @@ public abstract partial class ToolStripItem :
     /// <summary>
     ///  Gets or sets the alignment of the text on the label control.
     /// </summary>
-    [DefaultValue(ContentAlignment.MiddleCenter)]
     [Localizable(true)]
     [SRCategory(nameof(SR.CatAppearance))]
     [SRDescription(nameof(SR.ToolStripItemTextAlignDescr))]
@@ -3366,6 +3365,25 @@ public abstract partial class ToolStripItem :
     }
 
     private bool ShouldSerializeTextDirection() => Properties.ContainsKey(s_textDirectionProperty);
+
+    // Explicit center alignment on menu items must round-trip separately from an unset alignment.
+    private bool ShouldSerializeTextAlign()
+        => TextAlign != ContentAlignment.MiddleCenter || (this is ToolStripMenuItem && IsTextAlignSet);
+
+    private void ResetTextAlign()
+    {
+        if (!ShouldSerializeTextAlign())
+        {
+            return;
+        }
+
+        TextAlign = ContentAlignment.MiddleCenter;
+        if (this is ToolStripMenuItem && IsTextAlignSet)
+        {
+            _state[s_stateTextAlignSet] = false;
+            InvalidateItemLayout(PropertyNames.TextAlign);
+        }
+    }
 
     /// <summary>
     ///  Resets the back color to be based on the parent's back color.

@@ -71,6 +71,11 @@ public partial class ToolStripMenuItem
                         // since menuItem.Padding isn't taken into consideration, we've got to recalc the centering of
                         // the arrow rect per item
                         Rectangle arrowRect = menu.ArrowRectangle;
+                        if (menu.RightToLeft != RightToLeft.Yes)
+                        {
+                            arrowRect.X += GetWidthAdjustment(menu);
+                        }
+
                         arrowRect.Y = LayoutUtils.VAlign(arrowRect.Size, _ownerItem.ClientBounds, ContentAlignment.MiddleCenter).Y;
                         return arrowRect;
                     }
@@ -89,6 +94,11 @@ public partial class ToolStripMenuItem
                     if (_ownerItem.Owner is ToolStripDropDownMenu menu)
                     {
                         Rectangle checkRectangle = menu.CheckRectangle;
+                        if (menu.RightToLeft == RightToLeft.Yes)
+                        {
+                            checkRectangle.X += GetWidthAdjustment(menu);
+                        }
+
                         if (_ownerItem.CheckedImage is not null)
                         {
                             int imageHeight = _ownerItem.CheckedImage.Height;
@@ -115,6 +125,11 @@ public partial class ToolStripMenuItem
                         // since menuItem.Padding isn't taken into consideration, we've got to recalc the centering of
                         // the image rect per item
                         Rectangle imageRect = menu.ImageRectangle;
+                        if (menu.RightToLeft == RightToLeft.Yes)
+                        {
+                            imageRect.X += GetWidthAdjustment(menu);
+                        }
+
                         if (_ownerItem.ImageScaling == ToolStripItemImageScaling.SizeToFit)
                         {
                             imageRect.Size = menu.ImageScalingSize;
@@ -144,7 +159,15 @@ public partial class ToolStripMenuItem
                 {
                     if (_ownerItem.Owner is ToolStripDropDownMenu menu)
                     {
-                        return menu.TextRectangle;
+                        Rectangle textRectangle = menu.TextRectangle;
+                        if (!_ownerItem.UseLegacyTextAlignment)
+                        {
+                            textRectangle.Width = Math.Max(0, textRectangle.Width + GetWidthAdjustment(menu));
+                            textRectangle.Height = Math.Max(0, textRectangle.Height
+                                + _ownerItem.Height - menu.MaxItemSize.Height - _ownerItem.Padding.Vertical);
+                        }
+
+                        return textRectangle;
                     }
                 }
 
@@ -159,6 +182,11 @@ public partial class ToolStripMenuItem
                 return _ownerItem.Owner is ToolStripDropDownMenu;
             }
         }
+
+        private int GetWidthAdjustment(ToolStripDropDownMenu menu)
+            => _ownerItem.UseLegacyTextAlignment
+                ? 0
+                : _ownerItem.Width - menu.MaxItemSize.Width - _ownerItem.Padding.Horizontal;
 
         public override Size GetPreferredSize(Size constrainingSize)
         {

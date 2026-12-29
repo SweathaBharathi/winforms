@@ -19,6 +19,7 @@ public partial class ToolStripDropDownMenu : ToolStripDropDown
     private Rectangle _imageMarginBounds = Rectangle.Empty;
     private int _paddingToTrim;
     private int _tabWidth = -1;
+    private int _maxFixedMenuItemWidth;
 
     private ToolStripScrollButton? _upScrollButton;
     private ToolStripScrollButton? _downScrollButton;
@@ -160,6 +161,8 @@ public partial class ToolStripDropDownMenu : ToolStripDropDown
         }
     }
 
+    private int PreferredMenuWidth => Math.Max(MaxItemSize.Width, _maxFixedMenuItemWidth) - PaddingToTrim;
+
     [DefaultValue(true)]
     [SRDescription(nameof(SR.ToolStripDropDownMenuShowImageMarginDescr))]
     [SRCategory(nameof(SR.CatAppearance))]
@@ -279,6 +282,7 @@ public partial class ToolStripDropDownMenu : ToolStripDropDown
         Size maxCheckSize = _defaultImageSize;
         Size maxArrowSize = Size.Empty;
         Size maxNonMenuItemSize = Size.Empty;
+        int maxFixedMenuItemWidth = 0;
 
         // determine Text Metrics
         for (int i = 0; i < Items.Count; i++)
@@ -287,6 +291,11 @@ public partial class ToolStripDropDownMenu : ToolStripDropDown
 
             if (item is ToolStripMenuItem menuItem)
             {
+                if (!menuItem.AutoSize && menuItem.Available)
+                {
+                    maxFixedMenuItemWidth = Math.Max(maxFixedMenuItemWidth, menuItem.Width + menuItem.Margin.Horizontal);
+                }
+
                 Size menuItemTextSize = menuItem.GetTextSize();
 
                 if (menuItem.ShowShortcutKeys)
@@ -457,6 +466,7 @@ public partial class ToolStripDropDownMenu : ToolStripDropDown
 
         _textRectangle.Y = LayoutUtils.VAlign(_textRectangle.Size, new Rectangle(Point.Empty, _maxItemSize), ContentAlignment.MiddleCenter).Y;
         _textRectangle.Y += (_textRectangle.Height % 2); // if the height is odd, push down by one px
+        _maxFixedMenuItemWidth = maxFixedMenuItemWidth;
         _state[s_stateMaxItemSizeValid] = true;
         PaddingToTrim = trimPadding;
     }
