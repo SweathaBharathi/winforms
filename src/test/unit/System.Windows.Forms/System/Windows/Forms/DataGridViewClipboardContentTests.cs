@@ -345,6 +345,104 @@ public class DataGridViewClipboardContentTests
         Assert.Equal("R2\tA2\tB2\tC2\r\nR3\tA3\t\t", GetText(dataObject, DataFormats.UnicodeText));
     }
 
+    [WinFormsTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DataGridView_GetClipboardContent_RowHeaderSelect_CopiesSelectedRows(
+        bool contiguous,
+        bool rightToLeft)
+    {
+        using DataGridView grid = CreateGrid(
+            DataGridViewSelectionMode.RowHeaderSelect,
+            DataGridViewClipboardCopyMode.EnableWithoutHeaderText);
+        grid.RightToLeft = rightToLeft ? RightToLeft.Yes : RightToLeft.No;
+        grid.Rows[2].Selected = true;
+        grid.Rows[0].Selected = true;
+        grid.Rows[1].Selected = contiguous;
+
+        DataObject dataObject = Assert.IsType<DataObject>(grid.GetClipboardContent());
+
+        string expectedText = rightToLeft
+            ? contiguous ? "C1\tB1\tA1\r\nC2\tB2\tA2\r\nC3\tB3\tA3" : "C1\tB1\tA1\r\nC3\tB3\tA3"
+            : contiguous ? "A1\tB1\tC1\r\nA2\tB2\tC2\r\nA3\tB3\tC3" : "A1\tB1\tC1\r\nA3\tB3\tC3";
+        string firstRow = rightToLeft
+            ? "<TR><TD>C1</TD><TD>B1</TD><TD>A1</TD></TR>"
+            : "<TR><TD>A1</TD><TD>B1</TD><TD>C1</TD></TR>";
+        string middleRow = rightToLeft
+            ? "<TR><TD>C2</TD><TD>B2</TD><TD>A2</TD></TR>"
+            : "<TR><TD>A2</TD><TD>B2</TD><TD>C2</TD></TR>";
+        string lastRow = rightToLeft
+            ? "<TR><TD>C3</TD><TD>B3</TD><TD>A3</TD></TR>"
+            : "<TR><TD>A3</TD><TD>B3</TD><TD>C3</TD></TR>";
+
+        Assert.Equal(expectedText, GetText(dataObject, DataFormats.Text));
+        Assert.Equal(expectedText, GetText(dataObject, DataFormats.UnicodeText));
+        Assert.Equal(expectedText.Replace('\t', ','), GetText(dataObject, DataFormats.CommaSeparatedValue));
+        Assert.Equal($"<TABLE>{firstRow}{(contiguous ? middleRow : string.Empty)}{lastRow}</TABLE>", GetHtmlFragment(dataObject));
+    }
+
+    [WinFormsTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DataGridView_GetClipboardContent_RowHeaderSelect_OnlyVisibleSelectedCellsKeepIntermediateRow(
+        bool selectHiddenCell,
+        bool selectVisibleCell)
+    {
+        using DataGridView grid = CreateGrid(
+            DataGridViewSelectionMode.RowHeaderSelect,
+            DataGridViewClipboardCopyMode.EnableWithoutHeaderText);
+        grid.Columns[1].Visible = false;
+        grid.Rows[0].Selected = true;
+        grid.Rows[2].Selected = true;
+        grid[1, 1].Selected = selectHiddenCell;
+        grid[0, 1].Value = null;
+        grid[0, 1].Selected = selectVisibleCell;
+        Assert.Equal(selectHiddenCell, grid[1, 1].Selected);
+
+        DataObject dataObject = Assert.IsType<DataObject>(grid.GetClipboardContent());
+
+        string expectedText = selectVisibleCell
+            ? "A1\tC1\r\n\t\r\nA3\tC3"
+            : "A1\tC1\r\nA3\tC3";
+        string middleRow = selectVisibleCell
+            ? "<TR><TD></TD><TD>&nbsp;</TD></TR>"
+            : string.Empty;
+
+        Assert.Equal(expectedText, GetText(dataObject, DataFormats.Text));
+        Assert.Equal(expectedText, GetText(dataObject, DataFormats.UnicodeText));
+        Assert.Equal(expectedText.Replace('\t', ','), GetText(dataObject, DataFormats.CommaSeparatedValue));
+        Assert.Equal(
+            $"<TABLE><TR><TD>A1</TD><TD>C1</TD></TR>{middleRow}<TR><TD>A3</TD><TD>C3</TD></TR></TABLE>",
+            GetHtmlFragment(dataObject));
+    }
+
+    [WinFormsTheory]
+    [InlineData(DataGridViewSelectionMode.RowHeaderSelect, "A1\r\nA3", "")]
+    [InlineData(DataGridViewSelectionMode.CellSelect, "A1\r\n\r\nA3", "<TR><TD>&nbsp;</TD></TR>")]
+    [InlineData(DataGridViewSelectionMode.ColumnHeaderSelect, "A1\r\n\r\nA3", "<TR><TD>&nbsp;</TD></TR>")]
+    public void DataGridView_GetClipboardContent_SparseIndividualCells_RespectsSelectionMode(
+        DataGridViewSelectionMode selectionMode,
+        string expectedText,
+        string middleRow)
+    {
+        using DataGridView grid = CreateGrid(selectionMode, DataGridViewClipboardCopyMode.EnableWithoutHeaderText);
+        grid[0, 2].Selected = true;
+        grid[0, 0].Selected = true;
+
+        DataObject dataObject = Assert.IsType<DataObject>(grid.GetClipboardContent());
+
+        Assert.Equal(expectedText, GetText(dataObject, DataFormats.Text));
+        Assert.Equal(expectedText, GetText(dataObject, DataFormats.UnicodeText));
+        Assert.Equal(expectedText, GetText(dataObject, DataFormats.CommaSeparatedValue));
+        Assert.Equal(
+            $"<TABLE><TR><TD>A1</TD></TR>{middleRow}<TR><TD>A3</TD></TR></TABLE>",
+            GetHtmlFragment(dataObject));
+    }
+
     // Scenario: In ColumnHeaderSelect mode a selected column plus an individually selected cell are copied as their
     // bounding rectangle; automatic header text adds column headers but no row headers.
     [WinFormsFact]

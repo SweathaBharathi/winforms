@@ -7919,11 +7919,16 @@ public partial class DataGridView
                     }
                 }
 
+                HashSet<int>? selectedCellRows = SelectionMode == DataGridViewSelectionMode.RowHeaderSelect
+                    && _individualSelectedCells.Count > 0 ? [] : null;
+
                 // Go through the individually selected cells to potentially stretch the current 'selected table'.
                 foreach (DataGridViewCell dataGridViewCell in _individualSelectedCells)
                 {
                     if (dataGridViewCell.Visible)
                     {
+                        selectedCellRows?.Add(dataGridViewCell.RowIndex);
+
                         if (dataGridViewCell.RowIndex < lRowIndex)
                         {
                             lRowIndex = dataGridViewCell.RowIndex;
@@ -8075,6 +8080,18 @@ public partial class DataGridView
                         {
                             nextRowIndex = Rows.GetNextRow(rowIndex, DataGridViewElementStates.Visible);
                             Debug.Assert(nextRowIndex != -1);
+
+                            if (SelectionMode == DataGridViewSelectionMode.RowHeaderSelect)
+                            {
+                                // Keep rows with selected visible cells, but omit gaps between selected rows.
+                                while (nextRowIndex != uRowIndex
+                                    && (Rows.GetRowState(nextRowIndex) & DataGridViewElementStates.Selected) == 0
+                                    && selectedCellRows?.Contains(nextRowIndex) != true)
+                                {
+                                    nextRowIndex = Rows.GetNextRow(nextRowIndex, DataGridViewElementStates.Visible);
+                                    Debug.Assert(nextRowIndex != -1);
+                                }
+                            }
                         }
                         else
                         {
