@@ -42,6 +42,7 @@ public partial class ListBox : ListControl
     private SelectedObjectCollection? _selectedItems;
     private SelectedIndexCollection? _selectedIndices;
     private ObjectCollection? _itemsCollection;
+    private (int Index, int[]? Indices)? _mouseDownSelection;
 
     private int _itemHeight = DefaultListBoxItemHeight;
     private int _columnWidth;
@@ -1866,6 +1867,11 @@ public partial class ListBox : ListControl
     /// </summary>
     protected override void OnSelectedIndexChanged(EventArgs e)
     {
+        if (_mouseDownSelection is not null && IsHandleCreated)
+        {
+            _mouseDownSelection = GetMouseSelection();
+        }
+
         if (IsHandleCreated && IsAccessibilityObjectCreated)
         {
             if (Focused && FocusedItemIsChanged())
@@ -2347,12 +2353,79 @@ public partial class ListBox : ListControl
         {
             case PInvoke.LBN_SELCHANGE:
                 _selectedItems?.Dirty();
-                OnSelectedIndexChanged(EventArgs.Empty);
+                if (MouseSelectionChanged())
+                {
+                    OnSelectedIndexChanged(EventArgs.Empty);
+                }
+
                 break;
             case PInvoke.LBN_DBLCLK:
                 // Handle this inside WM_LBUTTONDBLCLK
                 // OnDoubleClick(EventArgs.Empty);
                 break;
+        }
+    }
+
+    private unsafe (int Index, int[]? Indices) GetMouseSelection()
+    {
+        if (_selectionMode is not (SelectionMode.MultiSimple or SelectionMode.MultiExtended))
+        {
+            return (SelectedIndex, null);
+        }
+
+        int count = SelectedItems.Count;
+        int[] indices = count == 0 ? [] : new int[count];
+        if (count > 0)
+        {
+            fixed (int* pIndices = indices)
+            {
+                PInvokeCore.SendMessage(this, PInvoke.LB_GETSELITEMS, (WPARAM)count, (LPARAM)pIndices);
+            }
+        }
+
+        return (-1, indices);
+    }
+
+    private bool MouseSelectionChanged()
+    {
+        if (_mouseDownSelection is not { } selection)
+        {
+            return true;
+        }
+
+        if (selection.Indices is null)
+        {
+            return SelectedIndex != selection.Index || SelectedItems.Count != (selection.Index < 0 ? 0 : 1);
+        }
+
+        if (SelectedItems.Count != selection.Indices.Length)
+        {
+            return true;
+        }
+
+        foreach (int index in selection.Indices)
+        {
+            if ((int)PInvokeCore.SendMessage(this, PInvoke.LB_GETSEL, (WPARAM)index) <= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void WmMouseButtonDown(ref Message m)
+    {
+        _mouseDownSelection = GetMouseSelection();
+        _selectedItems?.Dirty();
+        try
+        {
+            base.WndProc(ref m);
+        }
+        catch
+        {
+            _mouseDownSelection = null;
+            throw;
         }
     }
 
@@ -2422,49 +2495,56 @@ public partial class ListBox : ListControl
                 WmPrint(ref m);
                 break;
             case PInvokeCore.WM_LBUTTONDOWN:
-                _selectedItems?.Dirty();
-                base.WndProc(ref m);
+                WmMouseButtonDown(ref m);
                 break;
             case PInvokeCore.WM_LBUTTONUP:
-                Point point = PARAM.ToPoint(m.LParamInternal);
-                bool captured = Capture;
-                if (captured && PInvoke.WindowFromPoint(PointToScreen(point)) == HWND)
+                try
                 {
-                    if (!_doubleClickFired && !ValidationCancelled)
+                    Point point = PARAM.ToPoint(m.LParamInternal);
+                    bool captured = Capture;
+                    if (captured && PInvoke.WindowFromPoint(PointToScreen(point)) == HWND)
                     {
-                        OnClick(new MouseEventArgs(MouseButtons.Left, 1, point));
-                        OnMouseClick(new MouseEventArgs(MouseButtons.Left, 1, point));
+                        if (!_doubleClickFired && !ValidationCancelled)
+                        {
+                            OnClick(new MouseEventArgs(MouseButtons.Left, 1, point));
+                            OnMouseClick(new MouseEventArgs(MouseButtons.Left, 1, point));
+                        }
+                        else
+                        {
+                            _doubleClickFired = false;
+
+                            // WM_COMMAND is only fired if the user double clicks an item,
+                            // so we can't use that as a double-click substitute.
+                            if (!ValidationCancelled)
+                            {
+                                OnDoubleClick(new MouseEventArgs(MouseButtons.Left, 2, point));
+                                OnMouseDoubleClick(new MouseEventArgs(MouseButtons.Left, 2, point));
+                            }
+                        }
+                    }
+
+                    // If this control has been disposed in the user's event handler, then we need to ignore the WM_LBUTTONUP
+                    // message to avoid exceptions thrown as a result of handle re-creation.
+                    // We handle this situation here and not at the top of the window procedure since this is the only place
+                    // where we can get disposed as an effect of external code (form.Close() for instance) and then pass the
+                    // message to the base class.
+
+                    if (GetState(States.Disposed))
+                    {
+                        base.DefWndProc(ref m);
                     }
                     else
                     {
-                        _doubleClickFired = false;
-
-                        // WM_COMMAND is only fired if the user double clicks an item,
-                        // so we can't use that as a double-click substitute.
-                        if (!ValidationCancelled)
-                        {
-                            OnDoubleClick(new MouseEventArgs(MouseButtons.Left, 2, point));
-                            OnMouseDoubleClick(new MouseEventArgs(MouseButtons.Left, 2, point));
-                        }
+                        base.WndProc(ref m);
                     }
+
+                    _doubleClickFired = false;
                 }
-
-                // If this control has been disposed in the user's event handler, then we need to ignore the WM_LBUTTONUP
-                // message to avoid exceptions thrown as a result of handle re-creation.
-                // We handle this situation here and not at the top of the window procedure since this is the only place
-                // where we can get disposed as an effect of external code (form.Close() for instance) and then pass the
-                // message to the base class.
-
-                if (GetState(States.Disposed))
+                finally
                 {
-                    base.DefWndProc(ref m);
-                }
-                else
-                {
-                    base.WndProc(ref m);
+                    _mouseDownSelection = null;
                 }
 
-                _doubleClickFired = false;
                 break;
 
             case PInvokeCore.WM_RBUTTONUP:
@@ -2481,7 +2561,7 @@ public partial class ListBox : ListControl
                 // doubleClick. The first WM_LBUTTONUP, resets the flag for double click so its necessary for us
                 // to set it again.
                 _doubleClickFired = true;
-                base.WndProc(ref m);
+                WmMouseButtonDown(ref m);
                 break;
 
             case PInvokeCore.WM_WINDOWPOSCHANGED:

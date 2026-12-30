@@ -14,6 +14,94 @@ namespace System.Windows.Forms.Tests;
 
 public class ListBoxTests
 {
+    [WinFormsTheory]
+    [InlineData(SelectionMode.One)]
+    [InlineData(SelectionMode.MultiExtended)]
+    public void ListBox_UserClick_SameSelectedItem_DoesNotRaiseSelectedIndexChanged(SelectionMode selectionMode)
+    {
+        using Form form = new();
+        using ListBox control = new() { SelectionMode = selectionMode };
+        control.Items.AddRange(["First", "Second", "Third"]);
+        form.Controls.Add(control);
+        form.CreateControl();
+        _ = control.Handle;
+        int selectedIndexChangedCount = 0;
+        int selectedValueChangedCount = 0;
+        control.SelectedIndexChanged += (sender, e) => selectedIndexChangedCount++;
+        control.SelectedValueChanged += (sender, e) => selectedValueChangedCount++;
+
+        ClickItem(control, 1);
+        ClickItem(control, 1);
+
+        Assert.Equal(1, control.SelectedIndex);
+        Assert.Equal(1, selectedIndexChangedCount);
+        Assert.Equal(1, selectedValueChangedCount);
+
+        ClickItem(control, 2);
+        ClickItem(control, 2);
+        ClickItem(control, 1);
+
+        Assert.Equal(1, control.SelectedIndex);
+        Assert.Equal(3, selectedIndexChangedCount);
+        Assert.Equal(3, selectedValueChangedCount);
+    }
+
+    [WinFormsTheory]
+    [InlineData(SelectionMode.MultiSimple)]
+    [InlineData(SelectionMode.MultiExtended)]
+    public void ListBox_UserClick_MultipleSelectionChanges_RaisesSelectedIndexChanged(SelectionMode selectionMode)
+    {
+        using Form form = new();
+        using ListBox control = new() { SelectionMode = selectionMode };
+        control.Items.AddRange(["First", "Second", "Third"]);
+        form.Controls.Add(control);
+        form.CreateControl();
+        _ = control.Handle;
+        control.SetSelected(0, true);
+        control.SetSelected(1, true);
+        int callCount = 0;
+        control.SelectedIndexChanged += (sender, e) => callCount++;
+
+        ClickItem(control, selectionMode == SelectionMode.MultiSimple ? 1 : 0);
+
+        Assert.Equal(new[] { 0 }, control.SelectedIndices.Cast<int>());
+        Assert.Equal(1, callCount);
+
+        ClickItem(control, selectionMode == SelectionMode.MultiSimple ? 1 : 0);
+
+        Assert.Equal(selectionMode == SelectionMode.MultiSimple ? new[] { 0, 1 } : new[] { 0 }, control.SelectedIndices.Cast<int>());
+        Assert.Equal(selectionMode == SelectionMode.MultiSimple ? 2 : 1, callCount);
+    }
+
+    private static unsafe void ClickItem(ListBox control, int index)
+    {
+        Rectangle bounds = control.GetItemRectangle(index);
+        Point point = new(bounds.Left + (bounds.Width / 2), bounds.Top + (bounds.Height / 2));
+        byte[] original = new byte[256];
+        byte[] released = new byte[256];
+        fixed (byte* originalState = original)
+        fixed (byte* releasedState = released)
+        {
+            Assert.True(PInvoke.GetKeyboardState(originalState));
+            original.CopyTo(released, 0);
+            foreach (Keys key in (ReadOnlySpan<Keys>)[Keys.ShiftKey, Keys.LShiftKey, Keys.RShiftKey, Keys.ControlKey, Keys.LControlKey, Keys.RControlKey, Keys.Menu, Keys.LMenu, Keys.RMenu])
+            {
+                released[(int)key] = 0;
+            }
+
+            Assert.True(PInvoke.SetKeyboardState(releasedState));
+            try
+            {
+                PInvokeCore.SendMessage(control, PInvokeCore.WM_LBUTTONDOWN, 1, PARAM.FromPoint(point));
+                PInvokeCore.SendMessage(control, PInvokeCore.WM_LBUTTONUP, 0, PARAM.FromPoint(point));
+            }
+            finally
+            {
+                PInvoke.SetKeyboardState(originalState);
+            }
+        }
+    }
+
     [WinFormsFact]
     public void ListBox_Ctor_Default()
     {

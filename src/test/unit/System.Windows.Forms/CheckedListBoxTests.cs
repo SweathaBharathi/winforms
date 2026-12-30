@@ -645,6 +645,37 @@ public class CheckedListBoxTests
         return control;
     }
 
+    [WinFormsTheory]
+    [BoolData]
+    public void CheckedListBox_UserClick_SameSelectedItem_TogglesWithoutSelectionChanged(bool checkOnClick)
+    {
+        using Form form = new();
+        CheckedListBox control = CreateHostedCheckedListBox(form, checkOnClick);
+        control.SelectedIndex = 1;
+        int selectedIndexChangedCount = 0;
+        int itemCheckCount = 0;
+        control.SelectedIndexChanged += (sender, e) => selectedIndexChangedCount++;
+        control.ItemCheck += (sender, e) =>
+        {
+            Assert.Equal(new[] { control.SelectedIndex }, control.SelectedIndices.Cast<int>());
+            itemCheckCount++;
+        };
+
+        ClickItem(control, 1);
+        ClickItem(control, 1);
+
+        Assert.Equal(1, control.SelectedIndex);
+        Assert.False(control.GetItemChecked(1));
+        Assert.Equal(2, itemCheckCount);
+        Assert.Equal(0, selectedIndexChangedCount);
+
+        ClickItem(control, 2);
+
+        Assert.Equal(2, control.SelectedIndex);
+        Assert.Equal(checkOnClick ? 3 : 2, itemCheckCount);
+        Assert.Equal(1, selectedIndexChangedCount);
+    }
+
     [WinFormsFact]
     public void CheckedListBox_UserClick_CheckOnClick_TogglesWithItemCheckAndSelectionSeparately()
     {
