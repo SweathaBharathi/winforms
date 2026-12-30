@@ -420,7 +420,7 @@ public partial class ListBox
             // is different to the current text in the native list item, recreate the native list item...
             if (_owner.IsHandleCreated)
             {
-                bool selected = _owner.SelectedItems.GetSelected(index);
+                bool selected = index < _owner.Items.Count && _owner.SelectedItems.GetSelected(index);
                 if (string.Compare(_owner.GetItemText(value), _owner.NativeGetItemText(index), true, CultureInfo.CurrentCulture) != 0)
                 {
                     // Replacing an item does not change the selection, unlike removing it.
@@ -433,6 +433,11 @@ public partial class ListBox
                         _owner.NativeSetSelected(index, true);
                         _owner.SelectedItems.SetSelected(index, true);
                     }
+                }
+
+                if (selected && _owner.SelectedIndex == index)
+                {
+                    _owner.OnSelectedValueChanged(EventArgs.Empty);
                 }
             }
 

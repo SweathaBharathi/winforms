@@ -4,6 +4,7 @@
 #nullable disable
 
 using System.Collections;
+using System.ComponentModel;
 
 namespace System.Windows.Forms.Tests;
 
@@ -910,6 +911,8 @@ public class ListBoxObjectCollectionTests
         Assert.NotEqual(IntPtr.Zero, owner.Handle);
         int selectedIndexChangedCallCount = 0;
         owner.SelectedIndexChanged += (sender, e) => selectedIndexChangedCallCount++;
+        int selectedValueChangedCallCount = 0;
+        owner.SelectedValueChanged += (sender, e) => selectedValueChangedCallCount++;
 
         owner.Items[0] = "Updated";
         owner.Items[0] = "Updated";
@@ -917,10 +920,98 @@ public class ListBoxObjectCollectionTests
         Assert.Equal(0, owner.SelectedIndex);
         Assert.Equal("Updated", owner.SelectedItem);
         Assert.Equal(0, selectedIndexChangedCallCount);
+        Assert.Equal(2, selectedValueChangedCallCount);
 
         owner.SelectedIndex = 1;
 
         Assert.Equal(1, selectedIndexChangedCallCount);
+        Assert.Equal(3, selectedValueChangedCallCount);
+    }
+
+    [WinFormsTheory]
+    [InlineData(SelectionMode.None)]
+    [InlineData(SelectionMode.One)]
+    [InlineData(SelectionMode.MultiSimple)]
+    [InlineData(SelectionMode.MultiExtended)]
+    public void ListBoxObjectCollection_Item_SetSameValueOnSeparateCollectionWithHandle_DoesNotThrow(SelectionMode selectionMode)
+    {
+        using ListBox owner = new() { SelectionMode = selectionMode };
+        Assert.NotEqual(IntPtr.Zero, owner.Handle);
+        ListBox.ObjectCollection collection = new(owner);
+        collection.Add("Original");
+
+        collection[0] = "Original";
+
+        Assert.Equal("Original", collection[0]);
+        Assert.Empty(owner.Items);
+        Assert.Equal("Original", owner.NativeGetItemText(0));
+        Assert.Equal(-1, owner.SelectedIndex);
+    }
+
+    [WinFormsTheory]
+    [InlineData(SelectionMode.One, "Original", 1)]
+    [InlineData(SelectionMode.One, "Updated", 1)]
+    [InlineData(SelectionMode.MultiSimple, "Original", 1)]
+    [InlineData(SelectionMode.MultiSimple, "Updated", 1)]
+    [InlineData(SelectionMode.MultiExtended, "Original", 1)]
+    [InlineData(SelectionMode.MultiExtended, "Updated", 1)]
+    [InlineData(SelectionMode.One, "Updated", 0)]
+    [InlineData(SelectionMode.MultiSimple, "Updated", 0)]
+    [InlineData(SelectionMode.MultiSimple, "Updated", 2)]
+    [InlineData(SelectionMode.MultiExtended, "Updated", 2)]
+    public void ListBoxObjectCollection_Item_SetBoundItemWithHandle_RaisesSelectedValueChanged(
+        SelectionMode selectionMode, string text, int itemIndex)
+    {
+        BindingList<KeyValuePair<string, int>> dataSource =
+        [
+            new("Before", 1),
+            new("Original", 2),
+            new("After", 3)
+        ];
+        using ListBox owner = new()
+        {
+            BindingContext = new(),
+            DisplayMember = nameof(KeyValuePair<string, int>.Key),
+            ValueMember = nameof(KeyValuePair<string, int>.Value),
+            SelectionMode = selectionMode,
+            DataSource = dataSource
+        };
+        owner.ClearSelected();
+        owner.SelectedIndex = 1;
+        if (selectionMode != SelectionMode.One)
+        {
+            owner.SetSelected(2, true);
+        }
+
+        Assert.NotEqual(IntPtr.Zero, owner.Handle);
+        Assert.Equal(2, owner.SelectedValue);
+        int selectedIndexChangedCallCount = 0;
+        owner.SelectedIndexChanged += (sender, e) => selectedIndexChangedCallCount++;
+        int selectedValueChangedCallCount = 0;
+        int expectedValue = itemIndex == 1 ? 11 : 2;
+        owner.SelectedValueChanged += (sender, e) =>
+        {
+            Assert.Same(owner, sender);
+            Assert.Same(EventArgs.Empty, e);
+            Assert.Equal(1, owner.SelectedIndex);
+            Assert.Equal(expectedValue, owner.SelectedValue);
+            Assert.Equal(dataSource[1], owner.SelectedItem);
+            selectedValueChangedCallCount++;
+        };
+
+        dataSource[itemIndex] = new(text, 10 + itemIndex);
+
+        Assert.Equal(1, owner.SelectedIndex);
+        Assert.Equal(expectedValue, owner.SelectedValue);
+        Assert.Equal(dataSource[1], owner.SelectedItem);
+        Assert.Equal(selectionMode == SelectionMode.One ? new[] { 1 } : new[] { 1, 2 }, owner.SelectedIndices.Cast<int>());
+        Assert.Equal(0, selectedIndexChangedCallCount);
+        Assert.Equal(itemIndex == 1 ? 1 : 0, selectedValueChangedCallCount);
+
+        dataSource.ResetItem(itemIndex);
+
+        Assert.Equal(0, selectedIndexChangedCallCount);
+        Assert.Equal(itemIndex == 1 ? 2 : 0, selectedValueChangedCallCount);
     }
 
     [WinFormsFact]
